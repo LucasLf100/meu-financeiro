@@ -114,6 +114,7 @@ export interface Plataforma {
   plano?: string
   status: StatusPlataforma
   observacoes?: string
+  fixo?: 0 | 1 // gasto fixo da empresa (contador, aluguel…), não uma plataforma de software
 }
 
 export type TipoCobranca = 'mensal' | 'anual' | 'unica' | 'uso' | 'gratis'

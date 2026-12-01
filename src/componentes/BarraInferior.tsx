@@ -30,7 +30,7 @@ export const ABAS: Record<Modo, DefAba[]> = {
     { id: 'inicio', rotulo: 'Início', icone: I.inicio, etapa: 6 },
     { id: 'saidas', rotulo: 'Saídas', icone: I.saidas, etapa: 6 },
     { id: 'entradas', rotulo: 'Entradas', icone: I.entradas, etapa: 6 },
-    { id: 'plataformas', rotulo: 'Plataformas', icone: I.plataformas, etapa: 6 },
+    { id: 'plataformas', rotulo: 'Serviços', icone: I.plataformas, etapa: 6 },
   ],
 }
 

@@ -175,7 +175,7 @@ export function InicioEmpresa({ aoAbrirAjustes, aoIrPara }: { aoAbrirAjustes: ()
               <BarraProgresso valor={p.valor} total={maiorProduto} />
             </div>
           ))}
-          <small className="texto-suave">Total: {formatarReais(resumo.custoMensal)} por mês em plataformas.</small>
+          <small className="texto-suave">Total: {formatarReais(resumo.custoMensal)} por mês em gastos fixos e assinaturas.</small>
         </section>
       )}
 

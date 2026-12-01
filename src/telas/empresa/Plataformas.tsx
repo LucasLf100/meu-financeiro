@@ -28,7 +28,7 @@ export function Plataformas() {
   const { plataformas, produtos, cobrancas, pagamentos, cotacao } = dados
   const ordemStatus = { ativa: 0, teste: 1, planejada: 2, cancelada: 3 }
   const visiveis = plataformas
-    .filter((p) => !filtro || p.produtoId === filtro)
+    .filter((p) => !p.fixo && (!filtro || p.produtoId === filtro))
     .sort((a, b) => ordemStatus[a.status] - ordemStatus[b.status] || a.nome.localeCompare(b.nome))
 
   return (
@@ -37,7 +37,7 @@ export function Plataformas() {
         <Opcoes rotulo="Filtrar por produto" opcoes={[{ valor: 0, rotulo: 'Todos' }, ...produtos.map((p) => ({ valor: p.id!, rotulo: p.nome }))]} valor={filtro} aoMudar={setFiltro} />
       )}
 
-      {visiveis.length === 0 && <Vazio icone="🧩" titulo="Nenhuma plataforma" texto="Cadastre hospedagem, domínio, e-mail, banco de dados…" />}
+      {visiveis.length === 0 && <Vazio icone="🧩" titulo="Nenhum serviço ou assinatura" texto="Cadastre o que a empresa assina ou contrata: sistema de agenda, Canva, internet, site, e-mail, aplicativos…" />}
 
       <div className="lista">
         {visiveis.map((p) => {
@@ -61,7 +61,7 @@ export function Plataformas() {
         })}
       </div>
 
-      <button className="botao" onClick={() => setNova(true)}>+ Nova plataforma</button>
+      <button className="botao" onClick={() => setNova(true)}>+ Novo serviço ou assinatura</button>
 
       {aberta !== null && <DetalhePlataforma id={aberta} aoFechar={() => setAberta(null)} />}
       {nova && <FormPlataforma aoFechar={() => setNova(false)} aoCriar={(id) => { setNova(false); setAberta(id) }} />}
@@ -150,7 +150,7 @@ export function DetalhePlataforma({ id, aoFechar }: { id: number; aoFechar: () =
         </>
       )}
 
-      <button className="botao" onClick={() => setEditando(true)}>Editar plataforma</button>
+      <button className="botao" onClick={() => setEditando(true)}>Editar serviço</button>
     </Folha>
   )
 }

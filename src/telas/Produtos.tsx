@@ -12,7 +12,7 @@ export function Produtos() {
   return (
     <div className="grupo">
       <span className="rotulo">Produtos ou projetos</span>
-      <p className="texto-suave">Opcional. Cadastre se quiser separar o custo de cada produto ou projeto da empresa.</p>
+      <p className="texto-suave">Opcional. Cadastre se quiser separar custos e entradas por produto, serviço, unidade ou projeto (ex.: consultoria, loja, curso).</p>
       {produtos.length > 0 && (
         <div className="lista">
           {produtos.map((p) => (

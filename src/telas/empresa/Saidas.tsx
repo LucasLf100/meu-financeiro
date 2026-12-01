@@ -7,6 +7,7 @@ import { ORIGENS, saidasEmpresaDoMes, type SaidaAPagar, type SaidaPaga } from '.
 import { Etiqueta, Opcoes, SeletorMes, Vazio } from '../../componentes/ui'
 import { FormGastoEmpresa, FormPagamento } from './Formularios'
 import { DetalhePlataforma } from './Plataformas'
+import { ListaGastosFixos } from './GastosFixos'
 
 export function MarcaOrigem({ item }: { item: Pick<SaidaPaga, 'origem' | 'reembolsadoEm'> }) {
   const o = ORIGENS.find((x) => x.valor === item.origem)!
@@ -71,7 +72,7 @@ export function Saidas() {
 
       {lado === 'apagar' && (
         aPagar.length === 0 ? (
-          <Vazio icone="✅" titulo="Nada a pagar neste mês" texto="Renovações de plataformas aparecem aqui no mês em que vencem." />
+          <Vazio icone="✅" titulo="Nada a pagar neste mês" texto="Gastos fixos e assinaturas aparecem aqui no mês em que vencem." />
         ) : (
           <div className="lista">
             {aPagar.map((s) => (
@@ -95,7 +96,7 @@ export function Saidas() {
 
       {lado === 'pagas' && (
         pagas.length === 0 ? (
-          <Vazio icone="🧾" titulo="Nada pago neste mês" texto="Pagamentos de plataformas e gastos avulsos da empresa aparecem aqui." />
+          <Vazio icone="🧾" titulo="Nada pago neste mês" texto="Gastos fixos, assinaturas e gastos avulsos pagos no mês aparecem aqui." />
         ) : (
           <div className="lista">
             {pagas.map((p) => {
@@ -116,6 +117,8 @@ export function Saidas() {
       )}
 
       <button className="botao" onClick={() => setGasto('novo')}>+ Gasto da empresa</button>
+
+      <ListaGastosFixos />
 
       {pagando && <FormPagamento cobranca={pagando.cobranca} nome={pagando.plataforma.nome} aoFechar={() => setPagando(null)} />}
       {gasto && <FormGastoEmpresa gasto={gasto === 'novo' ? undefined : gasto} aoFechar={() => setGasto(null)} />}

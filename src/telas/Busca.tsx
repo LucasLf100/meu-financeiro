@@ -34,7 +34,7 @@ type Aberto =
   | { tipo: 'retirada'; item: Retirada }
   | { tipo: 'plataforma'; id: number }
 
-const ORDEM_GRUPOS = ['Gastos', 'Contas fixas', 'Recebimentos', 'Plataformas', 'Gastos da empresa', 'Retiradas']
+const ORDEM_GRUPOS = ['Gastos', 'Contas fixas', 'Recebimentos', 'Serviços', 'Gastos da empresa', 'Retiradas']
 
 export function Busca({ aoVoltar }: { aoVoltar: () => void }) {
   const [texto, setTexto] = useState('')
@@ -92,7 +92,7 @@ export function Busca({ aoVoltar }: { aoVoltar: () => void }) {
       const produto = produtos.find((x) => x.id === p.produtoId)
       if (!casa(p.nome, p.descricao, p.plano, p.emailConta, p.observacoes, produto?.nome)) continue
       lista.push({
-        chave: `p${p.id}`, grupo: 'Plataformas', icone: '🧩', titulo: p.nome,
+        chave: `p${p.id}`, grupo: 'Serviços', icone: '🧩', titulo: p.nome,
         detalhe: [produto?.nome, p.descricao].filter(Boolean).join(' · '), abrir: () => setAberto({ tipo: 'plataforma', id: p.id! }),
       })
     }

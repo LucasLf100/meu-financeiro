@@ -14,17 +14,19 @@ const PESSOAL: Array<[string, string, string]> = [
   ['Outros', '📦', '#94a3b8'],
 ]
 
+// Categorias da empresa pensadas para qualquer profissional (autônomo, MEI, clínica, loja, agência…).
 const EMPRESA: Array<[string, string, string]> = [
-  ['Hospedagem', '☁️', '#0ea5e9'],
-  ['Domínio', '🌐', '#6366f1'],
-  ['E-mail', '✉️', '#f59e0b'],
-  ['Banco de dados', '🗄️', '#14b8a6'],
-  ['IA', '🤖', '#a855f7'],
-  ['Ferramentas', '🧰', '#64748b'],
+  ['Aluguel', '🏢', '#a16207'],
+  ['Internet e telefone', '📶', '#0ea5e9'],
+  ['Sistemas e assinaturas', '🧩', '#6366f1'],
+  ['Material e insumos', '🧴', '#14b8a6'],
+  ['Fornecedores', '🚚', '#f59e0b'],
+  ['Funcionários', '👥', '#8b5cf6'],
   ['Impostos e taxas', '🧾', '#ef4444'],
   ['Contador', '📊', '#0d9488'],
   ['Marketing', '📣', '#ec4899'],
   ['Equipamentos', '💻', '#475569'],
+  ['Transporte', '🚗', '#64748b'],
   ['Outros', '📦', '#94a3b8'],
 ]
 

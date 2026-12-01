@@ -177,7 +177,7 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
   return (
     <Folha titulo={cliente ? 'Editar cliente' : 'Novo cliente'} aoFechar={aoFechar}>
       <Campo rotulo="Nome">
-        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Studio Ana (plano Pro)" maxLength={50} autoFocus={!cliente} />
+        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Maria (mensalidade), Loja X (contrato)" maxLength={50} autoFocus={!cliente} />
       </Campo>
       <div className="campo-valor">
         <span>R$</span>
@@ -228,7 +228,7 @@ function FormEntradaAvulsa({ entrada, mes, aoFechar }: { entrada?: EntradaEmpres
         <input autoFocus={!entrada} inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label="Valor" />
       </div>
       <Campo rotulo="Descrição">
-        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Venda de licença, projeto avulso" maxLength={60} />
+        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Consulta, venda, serviço, projeto" maxLength={60} />
       </Campo>
       <Campo rotulo="Data">
         <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />

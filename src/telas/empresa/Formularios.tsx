@@ -87,7 +87,7 @@ export function FormPlataforma({ plataforma, aoFechar, aoCriar }: { plataforma?:
   const [observacoes, setObservacoes] = useState(plataforma?.observacoes ?? '')
   const [erro, setErro] = useState('')
   async function salvar() {
-    if (!nome.trim()) return setErro('Dê um nome para a plataforma.')
+    if (!nome.trim()) return setErro('Dê um nome para o serviço.')
     const registro: Plataforma = {
       ...(plataforma ?? {}),
       nome: nome.trim(),
@@ -116,12 +116,12 @@ export function FormPlataforma({ plataforma, aoFechar, aoCriar }: { plataforma?:
   }
 
   return (
-    <Folha titulo={plataforma ? 'Editar plataforma' : 'Nova plataforma'} aoFechar={aoFechar}>
+    <Folha titulo={plataforma ? 'Editar serviço' : 'Novo serviço ou assinatura'} aoFechar={aoFechar}>
       <Campo rotulo="Nome">
-        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Render" maxLength={40} autoFocus={!plataforma} />
+        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Canva, sistema de agenda, site" maxLength={40} autoFocus={!plataforma} />
       </Campo>
       <Campo rotulo="Para que serve">
-        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Hospedagem do site" maxLength={80} />
+        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Artes para o Instagram" maxLength={80} />
       </Campo>
       {produtos.length > 0 && <Campo rotulo="Produto">
         <Opcoes rotulo="Produto" opcoes={[{ valor: 0, rotulo: 'Geral' }, ...produtos.map((p) => ({ valor: p.id!, rotulo: p.nome }))]} valor={produtoId ?? 0} aoMudar={setProdutoId} />
@@ -282,7 +282,7 @@ export function FormPagamento({ cobranca, nome, aoFechar }: { cobranca: Cobranca
       </Campo>
       <SeletorOrigem origem={origem} aoMudar={setOrigem} cartaoId={cartaoId} aoMudarCartao={setCartaoId} />
       <Campo rotulo="Onde está o comprovante">
-        <input value={comprovante} onChange={(e) => setComprovante(e.target.value)} placeholder="Ex.: e-mail da plataforma, pasta no Drive" maxLength={120} />
+        <input value={comprovante} onChange={(e) => setComprovante(e.target.value)} placeholder="Ex.: e-mail recebido, pasta no Drive" maxLength={120} />
       </Campo>
       {proxima && <p className="texto-suave">A próxima renovação passa para {formatarDia(proxima)}.</p>}
       {erro && <p className="aviso aviso-erro">{erro}</p>}
