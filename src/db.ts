@@ -201,6 +201,7 @@ export interface ClienteEmpresa {
   fim?: string // AAAA-MM
   ativa: 0 | 1
   categoriaId?: number
+  moeda?: 'USD' // vazio = reais; 'USD' = o valor está em dólar (centavos de dólar)
 }
 
 /** Dinheiro que entrou na empresa: de um cliente recorrente ou avulso (venda, serviço). */
@@ -213,6 +214,7 @@ export interface EntradaEmpresa {
   data: string
   produtoId?: number
   categoriaId?: number
+  valorDolar?: number // recebido em dólar (centavos de US$); "valor" é o que caiu em reais
 }
 
 export interface Retirada {

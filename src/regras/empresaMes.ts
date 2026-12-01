@@ -139,12 +139,14 @@ export interface OcorrenciaCliente {
   valor: number
   entrada?: EntradaEmpresa
   status: 'recebido' | 'a-receber' | 'atrasado'
+  /** Cliente em dólar: valor em US$ (o "valor" é o estimado ou recebido em reais). */
+  valorDolar?: number
 }
 
 const clienteNoMes = (c: ClienteEmpresa, mes: string) => !!c.ativa && mes >= c.inicio && (!c.fim || mes <= c.fim)
 
 export async function entradasEmpresaDoMes(mes: string) {
-  const [clientes, entradas] = await Promise.all([db.clientes.toArray(), db.entradasEmpresa.where({ competencia: mes }).toArray()])
+  const [clientes, entradas, cotacao] = await Promise.all([db.clientes.toArray(), db.entradasEmpresa.where({ competencia: mes }).toArray(), lerCotacao()])
   const dia = hoje()
   const recorrentes: OcorrenciaCliente[] = clientes
     .filter((c) => clienteNoMes(c, mes))
@@ -154,7 +156,8 @@ export async function entradasEmpresaDoMes(mes: string) {
       return {
         cliente: c as ClienteEmpresa & { id: number },
         data,
-        valor: entrada?.valor ?? c.valor,
+        valor: entrada?.valor ?? (c.moeda === 'USD' ? emReais(c.valor, 'USD', cotacao) : c.valor),
+        valorDolar: c.moeda === 'USD' ? entrada?.valorDolar ?? c.valor : undefined,
         entrada,
         status: entrada ? ('recebido' as const) : data < dia ? ('atrasado' as const) : ('a-receber' as const),
       }

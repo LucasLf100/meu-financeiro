@@ -1,11 +1,55 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type ClienteEmpresa, type EntradaEmpresa } from '../../db'
-import { formatarReais, lerValor } from '../../dinheiro'
+import { formatarDolares, formatarReais, lerValor } from '../../dinheiro'
+import { emReais, lerCotacao } from '../../regras/empresa'
 import { diaDoMes, formatarDia, formatarDiaCurto, hoje, mesAtual, mesDe, nomeMes } from '../../datas'
 import { encerrarCliente, entradasEmpresaDoMes, type OcorrenciaCliente } from '../../regras/empresaMes'
 import { SeletorCategoria } from '../../componentes/SeletorCategoria'
 import { Campo, Folha, Opcoes, SeletorMes, Vazio, mascararValor, valorParaTexto } from '../../componentes/ui'
+
+/** Valor em reais ou em dólar. Em dólar, pede também quanto caiu em reais (sugere pela cotação). */
+function useValorMoeda(inicial: { reais?: number; dolar?: number; moeda?: 'USD' }) {
+  const cotacao = useLiveQuery(lerCotacao, [], undefined)
+  const [moeda, setMoeda] = useState<'BRL' | 'USD'>(inicial.moeda === 'USD' || inicial.dolar ? 'USD' : 'BRL')
+  const [textoDolar, setTextoDolar] = useState(valorParaTexto(inicial.dolar))
+  // null = ainda não digitou: usa a sugestão pela cotação.
+  const [textoReais, setTextoReais] = useState<string | null>(inicial.reais !== undefined ? valorParaTexto(inicial.reais) : null)
+  const dolar = lerValor(textoDolar)
+  const sugestao = moeda === 'USD' && dolar && cotacao ? valorParaTexto(emReais(dolar, 'USD', cotacao)) : ''
+  const textoReaisFinal = textoReais ?? (moeda === 'USD' ? sugestao : '')
+  return {
+    moeda, setMoeda, textoDolar, setTextoDolar, textoReaisFinal, setTextoReais, cotacao,
+    reais: lerValor(textoReaisFinal),
+    dolar: moeda === 'USD' ? dolar : null,
+  }
+}
+
+function CamposValorMoeda({ v, autoFocus, mostrarMoeda = true, rotuloReais = 'Caiu na conta (R$)' }: { v: ReturnType<typeof useValorMoeda>; autoFocus?: boolean; mostrarMoeda?: boolean; rotuloReais?: string }) {
+  return (
+    <>
+      {mostrarMoeda && (
+        <Opcoes rotulo="Moeda" opcoes={[{ valor: 'BRL' as const, rotulo: 'R$ Reais' }, { valor: 'USD' as const, rotulo: 'US$ Dólar' }]} valor={v.moeda} aoMudar={v.setMoeda} />
+      )}
+      {v.moeda === 'USD' ? (
+        <>
+          <div className="campo-valor">
+            <span>US$</span>
+            <input autoFocus={autoFocus} inputMode="numeric" placeholder="0,00" value={v.textoDolar} onChange={(e) => v.setTextoDolar(mascararValor(e.target.value))} aria-label="Valor em dólar" />
+          </div>
+          <Campo rotulo={rotuloReais} dica={v.cotacao ? `Sugestão pela cotação de ${formatarReais(v.cotacao)}. Ajuste para o valor que caiu de verdade (já com câmbio e taxas).` : undefined}>
+            <input inputMode="numeric" placeholder="0,00" value={v.textoReaisFinal} onChange={(e) => v.setTextoReais(mascararValor(e.target.value))} aria-label="Valor em reais" />
+          </Campo>
+        </>
+      ) : (
+        <div className="campo-valor">
+          <span>R$</span>
+          <input autoFocus={autoFocus} inputMode="numeric" placeholder="0,00" value={v.textoReaisFinal} onChange={(e) => v.setTextoReais(mascararValor(e.target.value))} aria-label="Valor" />
+        </div>
+      )}
+    </>
+  )
+}
 
 function useProdutos() {
   return useLiveQuery(() => db.produtos.toArray(), [], [])
@@ -72,7 +116,8 @@ export function Entradas() {
                   </small>
                 </button>
                 <span className="item-direita">
-                  <strong className="item-valor">{formatarReais(o.valor)}</strong>
+                  <strong className="item-valor">{o.valorDolar ? formatarDolares(o.valorDolar) : formatarReais(o.valor)}</strong>
+                  {o.valorDolar ? <small className="texto-suave">{o.entrada ? '' : '≈ '}{formatarReais(o.valor)}</small> : null}
                   {o.entrada ? (
                     <button className="botao-link texto-suave" onClick={() => db.entradasEmpresa.delete(o.entrada!.id!)}>Desfazer</button>
                   ) : (
@@ -101,7 +146,10 @@ export function Entradas() {
                   <strong>{e.descricao}</strong>
                   <small>{formatarDiaCurto(e.data)}{nomeProduto(e.produtoId) ? ` · ${nomeProduto(e.produtoId)}` : ''}</small>
                 </span>
-                <strong className="item-valor texto-ok">+{formatarReais(e.valor)}</strong>
+                <span className="item-direita">
+                  <strong className="item-valor texto-ok">+{formatarReais(e.valor)}</strong>
+                  {e.valorDolar ? <small className="texto-suave">{formatarDolares(e.valorDolar)}</small> : null}
+                </span>
               </button>
             ))}
           </div>
@@ -125,17 +173,20 @@ function dataNoMes(mes: string) {
 }
 
 function FormRecebido({ ocorrencia, mes, aoFechar }: { ocorrencia: OcorrenciaCliente; mes: string; aoFechar: () => void }) {
-  const [textoValor, setTextoValor] = useState(valorParaTexto(ocorrencia.valor))
+  const emDolar = ocorrencia.cliente.moeda === 'USD'
+  const v = useValorMoeda(emDolar ? { dolar: ocorrencia.cliente.valor, moeda: 'USD' } : { reais: ocorrencia.valor })
   const [data, setData] = useState(mesDe(hoje()) === mes ? hoje() : ocorrencia.data)
   const [erro, setErro] = useState('')
   async function salvar() {
-    const valor = lerValor(textoValor)
-    if (!valor || valor <= 0) return setErro('Informe o valor recebido.')
+    const valor = v.reais
+    if (emDolar && (!v.dolar || v.dolar <= 0)) return setErro('Informe o valor em dólar.')
+    if (!valor || valor <= 0) return setErro('Informe o valor recebido em reais.')
     await db.entradasEmpresa.add({
       clienteId: ocorrencia.cliente.id,
       competencia: mes,
       descricao: ocorrencia.cliente.nome,
       valor,
+      valorDolar: emDolar ? v.dolar ?? undefined : undefined,
       data,
       produtoId: ocorrencia.cliente.produtoId,
       categoriaId: ocorrencia.cliente.categoriaId,
@@ -144,10 +195,7 @@ function FormRecebido({ ocorrencia, mes, aoFechar }: { ocorrencia: OcorrenciaCli
   }
   return (
     <Folha titulo={`Recebi: ${ocorrencia.cliente.nome}`} aoFechar={aoFechar}>
-      <div className="campo-valor">
-        <span>R$</span>
-        <input autoFocus inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label="Valor" />
-      </div>
+      <CamposValorMoeda v={v} autoFocus mostrarMoeda={false} />
       <Campo rotulo="Data do recebimento">
         <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
       </Campo>
@@ -161,6 +209,8 @@ function FormRecebido({ ocorrencia, mes, aoFechar }: { ocorrencia: OcorrenciaCli
 function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes: string; aoFechar: () => void }) {
   const [nome, setNome] = useState(cliente?.nome ?? '')
   const [textoValor, setTextoValor] = useState(valorParaTexto(cliente?.valor))
+  const [moeda, setMoeda] = useState<'BRL' | 'USD'>(cliente?.moeda === 'USD' ? 'USD' : 'BRL')
+  const cotacao = useLiveQuery(lerCotacao, [], undefined)
   const [dia, setDia] = useState(String(cliente?.dia ?? 10))
   const [produtoId, setProdutoId] = useState<number | undefined>(cliente?.produtoId)
   const [inicio, setInicio] = useState(cliente?.inicio ?? mes)
@@ -174,7 +224,7 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
     if (!nome.trim()) return setErro('Dê um nome para o cliente.')
     if (!valor || valor <= 0) return setErro('Informe o valor por mês.')
     if (!d || d < 1 || d > 31) return setErro('Dia entre 1 e 31.')
-    await db.clientes.put({ ...(cliente ?? {}), nome: nome.trim(), valor, dia: d, produtoId, inicio, ativa: 1, categoriaId })
+    await db.clientes.put({ ...(cliente ?? {}), nome: nome.trim(), valor, dia: d, produtoId, inicio, ativa: 1, categoriaId, moeda: moeda === 'USD' ? 'USD' : undefined })
     aoFechar()
   }
 
@@ -183,10 +233,14 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
       <Campo rotulo="Nome">
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Maria (mensalidade), Loja X (contrato)" maxLength={50} autoFocus={!cliente} />
       </Campo>
+      <Opcoes rotulo="Moeda" opcoes={[{ valor: 'BRL' as const, rotulo: 'R$ Reais' }, { valor: 'USD' as const, rotulo: 'US$ Dólar' }]} valor={moeda} aoMudar={setMoeda} />
       <div className="campo-valor">
-        <span>R$</span>
+        <span>{moeda === 'USD' ? 'US$' : 'R$'}</span>
         <input inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label="Valor por mês" />
       </div>
+      {moeda === 'USD' && cotacao && lerValor(textoValor) ? (
+        <p className="texto-suave">≈ {formatarReais(emReais(lerValor(textoValor)!, 'USD', cotacao))} por mês pela cotação. Ao marcar “Recebi”, você informa quanto caiu em reais.</p>
+      ) : null}
       <div className="linha-campos">
         <Campo rotulo="Dia que paga">
           <input inputMode="numeric" value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, '').slice(0, 2))} />
@@ -217,24 +271,22 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
 }
 
 function FormEntradaAvulsa({ entrada, mes, aoFechar }: { entrada?: EntradaEmpresa; mes: string; aoFechar: () => void }) {
-  const [textoValor, setTextoValor] = useState(valorParaTexto(entrada?.valor))
+  const v = useValorMoeda({ reais: entrada?.valor, dolar: entrada?.valorDolar })
   const [descricao, setDescricao] = useState(entrada?.descricao ?? '')
   const [data, setData] = useState(entrada?.data ?? dataNoMes(mes))
   const [produtoId, setProdutoId] = useState<number | undefined>(entrada?.produtoId)
   const [categoriaId, setCategoriaId] = useState<number | undefined>(entrada?.categoriaId)
   const [erro, setErro] = useState('')
   async function salvar() {
-    const valor = lerValor(textoValor)
-    if (!valor || valor <= 0) return setErro('Informe o valor.')
-    await db.entradasEmpresa.put({ ...(entrada ?? {}), valor, descricao: descricao.trim() || 'Entrada', data, competencia: mesDe(data), produtoId, categoriaId })
+    const valor = v.reais
+    if (v.moeda === 'USD' && (!v.dolar || v.dolar <= 0)) return setErro('Informe o valor em dólar.')
+    if (!valor || valor <= 0) return setErro(v.moeda === 'USD' ? 'Informe quanto caiu em reais.' : 'Informe o valor.')
+    await db.entradasEmpresa.put({ ...(entrada ?? {}), valor, valorDolar: v.dolar ?? undefined, descricao: descricao.trim() || 'Entrada', data, competencia: mesDe(data), produtoId, categoriaId })
     aoFechar()
   }
   return (
     <Folha titulo={entrada ? 'Editar entrada' : 'Nova entrada da empresa'} aoFechar={aoFechar}>
-      <div className="campo-valor">
-        <span>R$</span>
-        <input autoFocus={!entrada} inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label="Valor" />
-      </div>
+      <CamposValorMoeda v={v} autoFocus={!entrada} />
       <Campo rotulo="Descrição">
         <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Consulta, venda, serviço, projeto" maxLength={60} />
       </Campo>
