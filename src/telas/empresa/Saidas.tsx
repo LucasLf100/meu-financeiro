@@ -32,7 +32,7 @@ export function Saidas() {
   const [plataforma, setPlataforma] = useState<number | null>(null)
 
   if (!dados) return null
-  const { aPagar, pagas, totalAPagar, totalPago, categorias } = dados
+  const { aPagar, parcelasAPagar, pagas, totalAPagar, totalPago, categorias } = dados
 
   function abrirPaga(p: SaidaPaga) {
     if (p.gasto) setGasto(p.gasto)
@@ -63,7 +63,7 @@ export function Saidas() {
       <Opcoes
         rotulo="Mostrar"
         opcoes={[
-          { valor: 'apagar' as const, rotulo: `A pagar (${aPagar.length})` },
+          { valor: 'apagar' as const, rotulo: `A pagar (${aPagar.length + parcelasAPagar.length})` },
           { valor: 'pagas' as const, rotulo: `Pagas (${pagas.length})` },
         ]}
         valor={lado}
@@ -71,7 +71,7 @@ export function Saidas() {
       />
 
       {lado === 'apagar' && (
-        aPagar.length === 0 ? (
+        aPagar.length + parcelasAPagar.length === 0 ? (
           <Vazio icone="✅" titulo="Nada a pagar neste mês" texto="Gastos fixos e assinaturas aparecem aqui no mês em que vencem." />
         ) : (
           <div className="lista">
@@ -89,6 +89,15 @@ export function Saidas() {
                   <button className="botao-link" onClick={() => setPagando(s)}>Paguei</button>
                 </span>
               </div>
+            ))}
+            {parcelasAPagar.map((p) => (
+              <button key={p.gasto.id} className="item" onClick={() => setGasto(p.gasto)}>
+                <span className="item-texto">
+                  <strong>{p.descricao}</strong>
+                  <small>{formatarDiaCurto(p.data)} · {prazo(p.data)} · parcela · <MarcaOrigem item={{ origem: p.origem }} /></small>
+                </span>
+                <strong className="item-valor">{formatarReais(p.valor)}</strong>
+              </button>
             ))}
           </div>
         )

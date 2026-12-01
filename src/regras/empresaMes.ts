@@ -1,8 +1,8 @@
 // Empresa no mês: entradas (clientes e avulsas), saídas (cobranças e gastos), resultado,
 // e a ligação com o Pessoal quando o dinheiro sai do meu bolso ou do meu cartão.
 import { db, type ClienteEmpresa, type Cobranca, type EntradaEmpresa, type GastoEmpresa, type OrigemPagamento, type PagamentoCobranca, type Plataforma } from '../db'
-import { diaDoMes, diasAte, hoje, mesDe, somarMeses } from '../datas'
-import { gerarParcelas } from './cartoes'
+import { diaDoMes, diasAte, hoje, mesDe, somarMeses, somarMesesDia } from '../datas'
+import { dividirParcelas, gerarParcelas } from './cartoes'
 import { emReais, lerCotacao, plataformaConta, proximaData } from './empresa'
 
 export const ORIGENS: Array<{ valor: OrigemPagamento; rotulo: string; icone: string; dica: string }> = [
@@ -20,7 +20,7 @@ export function origemDe(r: { origem?: OrigemPagamento; pagoPorMim: boolean }): 
 }
 
 /** Cria a compra correspondente na fatura do cartão pessoal (à vista). Devolve o id do gasto pessoal. */
-export async function lancarNoCartaoPessoal(dados: { descricao: string; valor: number; data: string; cartaoId: number }): Promise<number> {
+export async function lancarNoCartaoPessoal(dados: { descricao: string; valor: number; data: string; cartaoId: number; parcelas?: number }): Promise<number> {
   const categorias = await db.categorias.where({ modo: 'pessoal' }).toArray()
   const categoriaId = (categorias.find((c) => c.nome === 'Outros') ?? categorias[0])?.id ?? 0
   const gasto = {
@@ -30,7 +30,7 @@ export async function lancarNoCartaoPessoal(dados: { descricao: string; valor: n
     categoriaId,
     data: dados.data,
     cartaoId: dados.cartaoId,
-    parcelas: 1,
+    parcelas: dados.parcelas ?? 1,
     criadoEm: new Date().toISOString(),
   }
   const id = (await db.gastos.add(gasto)) as number
@@ -69,9 +69,47 @@ export async function salvarGastoEmpresa(registro: GastoEmpresa, origem: OrigemP
 export async function apagarGastoEmpresa(g: GastoEmpresa) {
   await db.transaction('rw', [db.gastosEmpresa, db.gastos, db.parcelas], async () => {
     await removerGastoPessoal(g.gastoPessoalId)
-    await db.gastosEmpresa.delete(g.id!)
+    // Parcelado: apaga todas as parcelas da mesma compra.
+    if (g.grupoParcelas) await db.gastosEmpresa.filter((x) => x.grupoParcelas === g.grupoParcelas).delete()
+    else await db.gastosEmpresa.delete(g.id!)
   })
 }
+
+/**
+ * Gasto parcelado da empresa: uma parcela por mês, a partir da data da compra.
+ * No meu cartão pessoal vira uma compra parcelada no cartão (cada parcela na sua fatura).
+ */
+export async function salvarGastoEmpresaParcelado(base: GastoEmpresa, origem: OrigemPagamento, totalParcelas: number, cartaoId?: number) {
+  const grupo = `p${Date.now()}`
+  await db.transaction('rw', [db.gastosEmpresa, ...tabelasLigacao()], async () => {
+    let gastoPessoalId: number | undefined
+    if (origem === 'cartao-pessoal' && cartaoId) {
+      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: base.descricao, valor: base.valor, data: base.data, cartaoId, parcelas: totalParcelas })
+    }
+    const valores = dividirParcelas(base.valor, totalParcelas)
+    await db.gastosEmpresa.bulkAdd(valores.map((valor, i) => ({
+      ...base,
+      id: undefined,
+      valor,
+      data: somarMesesDia(base.data, i),
+      origem,
+      cartaoId: origem === 'cartao-pessoal' ? cartaoId : undefined,
+      gastoPessoalId,
+      pagoPorMim: pagoPorMim(origem),
+      parcela: i + 1,
+      totalParcelas,
+      grupoParcelas: grupo,
+    })))
+  })
+}
+
+/** Muda descrição, categoria, produto e comprovante de todas as parcelas de uma compra. */
+export async function editarGrupoParcelas(grupo: string, campos: Pick<GastoEmpresa, 'descricao' | 'categoriaId' | 'produtoId' | 'comprovante'>) {
+  await db.gastosEmpresa.filter((x) => x.grupoParcelas === grupo).modify(campos)
+}
+
+/** Nome com o número da parcela: "Notebook (2/10)". */
+export const nomeGastoEmpresa = (g: GastoEmpresa) => (g.totalParcelas && g.totalParcelas > 1 ? `${g.descricao} (${g.parcela}/${g.totalParcelas})` : g.descricao)
 
 export async function apagarPagamentoCobranca(p: PagamentoCobranca) {
   await db.transaction('rw', [db.pagamentosCobranca, db.gastos, db.parcelas], async () => {
@@ -140,6 +178,14 @@ export interface SaidaAPagar {
   atrasada: boolean
 }
 
+export interface ParcelaAPagar {
+  gasto: GastoEmpresa & { id: number }
+  descricao: string
+  data: string
+  valor: number
+  origem: OrigemPagamento
+}
+
 export interface SaidaPaga {
   tipo: 'pagamento' | 'gasto'
   id: number
@@ -184,18 +230,24 @@ export async function saidasEmpresaDoMes(mes: string) {
     const c = cobrancas.find((x) => x.id === cobrancaId)
     return plataformas.find((p) => p.id === c?.plataformaId)?.nome ?? 'Cobrança'
   }
+  const dia = hoje()
+  const parcelasAPagar: ParcelaAPagar[] = gastos
+    .filter((g) => mesDe(g.data) === mes && g.data > dia)
+    .map((g) => ({ gasto: g as ParcelaAPagar['gasto'], descricao: nomeGastoEmpresa(g), data: g.data, valor: g.valor, origem: origemDe(g) }))
+    .sort((a, b) => a.data.localeCompare(b.data))
   const pagas: SaidaPaga[] = [
     ...pagamentos
       .filter((p) => mesDe(p.pagoEm) === mes)
       .map((p) => ({ tipo: 'pagamento' as const, id: p.id!, descricao: nomePlataforma(p.cobrancaId), valor: p.valor, data: p.pagoEm, origem: origemDe(p), reembolsadoEm: p.reembolsadoEm, pagamento: p })),
     ...gastos
-      .filter((g) => mesDe(g.data) === mes)
-      .map((g) => ({ tipo: 'gasto' as const, id: g.id!, descricao: g.descricao, valor: g.valor, data: g.data, origem: origemDe(g), reembolsadoEm: g.reembolsadoEm, gasto: g })),
+      .filter((g) => mesDe(g.data) === mes && g.data <= dia)
+      .map((g) => ({ tipo: 'gasto' as const, id: g.id!, descricao: nomeGastoEmpresa(g), valor: g.valor, data: g.data, origem: origemDe(g), reembolsadoEm: g.reembolsadoEm, gasto: g })),
   ].sort((a, b) => b.data.localeCompare(a.data))
   return {
     aPagar: aPagar.sort((a, b) => a.data.localeCompare(b.data)),
+    parcelasAPagar,
     pagas,
-    totalAPagar: aPagar.reduce((s, x) => s + x.valorReais, 0),
+    totalAPagar: aPagar.reduce((s, x) => s + x.valorReais, 0) + parcelasAPagar.reduce((s, x) => s + x.valor, 0),
     totalPago: pagas.reduce((s, x) => s + x.valor, 0),
   }
 }

@@ -183,6 +183,9 @@ export interface GastoEmpresa {
   origem?: OrigemPagamento
   cartaoId?: number // cartão pessoal, quando origem = cartao-pessoal
   gastoPessoalId?: number // compra criada na fatura do cartão pessoal
+  parcela?: number // número desta parcela (gasto parcelado)
+  totalParcelas?: number
+  grupoParcelas?: string // liga as parcelas da mesma compra
 }
 
 /** Cliente ou contrato que paga a empresa todo mês (ex.: assinatura do PaintFlow). */

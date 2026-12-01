@@ -4,7 +4,9 @@ import { db, lerConfig, type Cobranca, type GastoEmpresa, type OrigemPagamento, 
 import { formatarReais, lerValor } from '../../dinheiro'
 import { formatarDia, hoje } from '../../datas'
 import { emReais, lerCotacao, proximaData } from '../../regras/empresa'
-import { apagarGastoEmpresa, ORIGENS, origemDe, registrarPagamentoCobranca, salvarGastoEmpresa } from '../../regras/empresaMes'
+import { apagarGastoEmpresa, editarGrupoParcelas, ORIGENS, origemDe, registrarPagamentoCobranca, salvarGastoEmpresa, salvarGastoEmpresaParcelado } from '../../regras/empresaMes'
+import { dividirParcelas } from '../../regras/cartoes'
+import { nomeMesCurto, somarMesesDia } from '../../datas'
 import { Campo, Folha, Interruptor, Opcoes, valorParaTexto, mascararValor } from '../../componentes/ui'
 import { SeletorCategoria } from '../../componentes/SeletorCategoria'
 import { NOME_STATUS, NOME_TIPO } from './comum'
@@ -50,7 +52,7 @@ export function SeletorOrigem({ origem, aoMudar, cartaoId, aoMudarCartao }: {
       </Campo>
       {origem === 'cartao-pessoal' && (
         cartoes.length ? (
-          <Campo rotulo="Qual cartão" dica="Entra como compra à vista na fatura desse cartão.">
+          <Campo rotulo="Qual cartão" dica="Entra como compra na fatura desse cartão (parcelada, se você escolher parcelas).">
             <Opcoes rotulo="Cartão" opcoes={cartoes.map((c) => ({ valor: c.id!, rotulo: c.nome }))} valor={cartaoValido ?? 0} aoMudar={aoMudarCartao} />
           </Campo>
         ) : <p className="aviso aviso-erro">Cadastre um cartão no Pessoal primeiro.</p>
@@ -305,12 +307,37 @@ export function FormGastoEmpresa({ gasto, aoFechar }: { gasto?: GastoEmpresa; ao
   const origem = origemEscolhida ?? padrao
   const [cartaoId, setCartaoId] = useState<number | undefined>(gasto?.cartaoId)
   const [comprovante, setComprovante] = useState(gasto?.comprovante ?? '')
+  const [textoParcelas, setTextoParcelas] = useState('1')
   const [erro, setErro] = useState('')
+  const grupo = gasto?.grupoParcelas
+  const parcelas = Math.max(1, Math.min(48, Number(textoParcelas) || 1))
+  const valorDigitado = lerValor(textoValor) ?? 0
+  const previa = !gasto && parcelas > 1 && valorDigitado > 0
+    ? `${parcelas}x de ${formatarReais(dividirParcelas(valorDigitado, parcelas)[0])}, de ${nomeMesCurto(data.slice(0, 7))} a ${nomeMesCurto(somarMesesDia(data, parcelas - 1).slice(0, 7))}`
+    : ''
+
   async function salvar() {
+    if (grupo) {
+      if (!categoriaId) return setErro('Escolha a categoria.')
+      await editarGrupoParcelas(grupo, { descricao: descricao.trim() || 'Gasto', categoriaId, produtoId: produtoId || undefined, comprovante: comprovante.trim() || undefined })
+      return aoFechar()
+    }
     const valor = lerValor(textoValor)
     if (!valor || valor <= 0) return setErro('Informe o valor.')
     if (!categoriaId) return setErro('Escolha a categoria.')
     if (origem === 'cartao-pessoal' && !cartaoId) return setErro('Escolha o cartão.')
+    if (!gasto && parcelas > 1) {
+      await salvarGastoEmpresaParcelado({
+        valor,
+        descricao: descricao.trim() || 'Gasto',
+        produtoId: produtoId || undefined,
+        categoriaId,
+        data,
+        pagoPorMim: false,
+        comprovante: comprovante.trim() || undefined,
+      }, origem, parcelas, cartaoId)
+      return aoFechar()
+    }
     await salvarGastoEmpresa({
       ...(gasto ?? {}),
       valor,
@@ -326,12 +353,19 @@ export function FormGastoEmpresa({ gasto, aoFechar }: { gasto?: GastoEmpresa; ao
 
   return (
     <Folha titulo={gasto ? 'Editar gasto da empresa' : 'Novo gasto da empresa'} aoFechar={aoFechar}>
-      <div className="campo-valor">
-        <span>R$</span>
-        <input autoFocus={!gasto} inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label="Valor" />
-      </div>
+      {grupo ? (
+        <p className="linha-info">
+          Parcela <strong>{gasto!.parcela} de {gasto!.totalParcelas}</strong> · {formatarReais(gasto!.valor)} · {formatarDia(gasto!.data)}
+          <br /><small className="texto-suave">As mudanças valem para todas as parcelas desta compra.</small>
+        </p>
+      ) : (
+        <div className="campo-valor">
+          <span>R$</span>
+          <input autoFocus={!gasto} inputMode="numeric" placeholder="0,00" value={textoValor} onChange={(e) => setTextoValor(mascararValor(e.target.value))} aria-label={parcelas > 1 ? 'Valor total' : 'Valor'} />
+        </div>
+      )}
       <Campo rotulo="Descrição">
-        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Taxa da junta comercial" maxLength={60} />
+        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Notebook, taxa, material" maxLength={60} />
       </Campo>
       {produtos.length > 0 && <Campo rotulo="Produto">
         <Opcoes rotulo="Produto" opcoes={[{ valor: 0, rotulo: 'Geral' }, ...produtos.map((p) => ({ valor: p.id!, rotulo: p.nome }))]} valor={produtoId ?? 0} aoMudar={setProdutoId} />
@@ -339,10 +373,24 @@ export function FormGastoEmpresa({ gasto, aoFechar }: { gasto?: GastoEmpresa; ao
       <Campo rotulo="Categoria">
         <SeletorCategoria modo="empresa" valor={categoriaId} aoMudar={setCategoriaId} />
       </Campo>
-      <Campo rotulo="Data">
-        <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
-      </Campo>
-      <SeletorOrigem origem={origem} aoMudar={setOrigem} cartaoId={cartaoId} aoMudarCartao={setCartaoId} />
+      {!grupo && (
+        <div className="linha-campos">
+          <Campo rotulo={parcelas > 1 ? 'Data da 1ª parcela' : 'Data'}>
+            <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
+          </Campo>
+          {!gasto && (
+            <Campo rotulo="Parcelas">
+              <input inputMode="numeric" value={textoParcelas} onChange={(e) => setTextoParcelas(e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label="Número de parcelas" />
+            </Campo>
+          )}
+        </div>
+      )}
+      {previa && <p className="texto-suave">{previa}. Cada parcela aparece em “A pagar” no mês dela{origem === 'cartao-pessoal' ? ' e na fatura do cartão' : ''}.</p>}
+      {grupo ? (
+        <p className="texto-suave">{ORIGENS.find((o) => o.valor === origem)?.icone} {ORIGENS.find((o) => o.valor === origem)?.rotulo}</p>
+      ) : (
+        <SeletorOrigem origem={origem} aoMudar={setOrigem} cartaoId={cartaoId} aoMudarCartao={setCartaoId} />
+      )}
       <Campo rotulo="Onde está o comprovante">
         <input value={comprovante} onChange={(e) => setComprovante(e.target.value)} maxLength={120} />
       </Campo>
@@ -350,8 +398,8 @@ export function FormGastoEmpresa({ gasto, aoFechar }: { gasto?: GastoEmpresa; ao
       <button className="botao botao-principal" onClick={salvar}>Salvar</button>
       {gasto?.id && (
         <Confirmacao
-          rotulo="Excluir gasto"
-          texto={`Excluir “${gasto.descricao}” de ${formatarReais(gasto.valor)}?`}
+          rotulo={grupo ? 'Excluir compra parcelada' : 'Excluir gasto'}
+          texto={grupo ? `Excluir as ${gasto.totalParcelas} parcelas de “${gasto.descricao}”?` : `Excluir “${gasto.descricao}” de ${formatarReais(gasto.valor)}?`}
           aoConfirmar={async () => { await apagarGastoEmpresa(gasto); aoFechar() }}
         />
       )}

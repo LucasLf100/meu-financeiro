@@ -125,8 +125,8 @@ export async function reembolsosPendentes(): Promise<ItemReembolso[]> {
       .filter((p) => p.pagoPorMim && !p.reembolsadoEm)
       .map((p) => ({ tipo: 'cobranca' as const, id: p.id!, descricao: nomePlataforma(p.cobrancaId), valor: p.valor, data: p.pagoEm, comprovante: p.comprovante })),
     ...gastos
-      .filter((g) => g.pagoPorMim && !g.reembolsadoEm)
-      .map((g) => ({ tipo: 'gasto' as const, id: g.id!, descricao: g.descricao, valor: g.valor, data: g.data, comprovante: g.comprovante })),
+      .filter((g) => g.pagoPorMim && !g.reembolsadoEm && g.data <= hoje())
+      .map((g) => ({ tipo: 'gasto' as const, id: g.id!, descricao: g.totalParcelas && g.totalParcelas > 1 ? `${g.descricao} (${g.parcela}/${g.totalParcelas})` : g.descricao, valor: g.valor, data: g.data, comprovante: g.comprovante })),
   ]
   return itens.sort((a, b) => a.data.localeCompare(b.data))
 }
@@ -164,7 +164,7 @@ export async function empresaNoBolso(mes = mesAtual()): Promise<EmpresaNoBolso> 
   // Pago no meu cartão pessoal já está na fatura do cartão: não conta de novo aqui.
   const pago =
     pagamentos.filter((p) => p.pagoPorMim && p.origem !== 'cartao-pessoal' && mesDe(p.pagoEm) === mes).reduce((s, p) => s + p.valor, 0) +
-    gastos.filter((g) => g.pagoPorMim && g.origem !== 'cartao-pessoal' && mesDe(g.data) === mes).reduce((s, g) => s + g.valor, 0)
+    gastos.filter((g) => g.pagoPorMim && g.origem !== 'cartao-pessoal' && mesDe(g.data) === mes && g.data <= hoje()).reduce((s, g) => s + g.valor, 0)
 
   let falta = 0
   const recorrentes: EmpresaNoBolso['recorrentes'] = []
@@ -178,6 +178,10 @@ export async function empresaNoBolso(mes = mesAtual()): Promise<EmpresaNoBolso> 
     // Renova neste mês (ou já passou) e ainda não tem pagamento lançado depois da renovação anterior.
     if (c.proximaRenovacao && mesDe(c.proximaRenovacao) <= mes) falta += valorReais
   }
+  // Parcelas do meu bolso que ainda vencem neste mês.
+  falta += gastos
+    .filter((g) => g.pagoPorMim && g.origem !== 'cartao-pessoal' && mesDe(g.data) === mes && g.data > hoje())
+    .reduce((s, g) => s + g.valor, 0)
   return { ativo, pago, falta, recorrentes: recorrentes.sort((a, b) => b.valorReais - a.valorReais) }
 }
 
