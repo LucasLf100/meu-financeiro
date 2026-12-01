@@ -50,6 +50,16 @@ export const PALETAS: Record<ModoCor, Paleta[]> = {
       claro: { destaque: '#c2410c', destaqueEscuro: '#7c2d12', suave: '#ffedd5', grad1: '#ea580c', grad2: '#9d174d' },
       escuro: { destaque: '#fb923c', destaqueEscuro: '#fdba74', grad1: '#c2410c', grad2: '#831843' },
     },
+    {
+      id: 'rose', nome: 'Rosé elegante',
+      claro: { destaque: '#be185d', destaqueEscuro: '#831843', suave: '#fce7f3', grad1: '#db2777', grad2: '#701a75' },
+      escuro: { destaque: '#f472b6', destaqueEscuro: '#fbcfe8', grad1: '#9d174d', grad2: '#4a044e' },
+    },
+    {
+      id: 'lavanda', nome: 'Lavanda e malva',
+      claro: { destaque: '#9333ea', destaqueEscuro: '#581c87', suave: '#f3e8ff', grad1: '#a855f7', grad2: '#be185d' },
+      escuro: { destaque: '#d8b4fe', destaqueEscuro: '#f3e8ff', grad1: '#7e22ce', grad2: '#831843' },
+    },
   ],
   empresa: [
     {
@@ -81,6 +91,16 @@ export const PALETAS: Record<ModoCor, Paleta[]> = {
       id: 'minimal', nome: 'Grafite minimal',
       claro: { destaque: '#334155', destaqueEscuro: '#0f172a', suave: '#e2e8f0', grad1: '#334155', grad2: '#0f172a' },
       escuro: { destaque: '#94a3b8', destaqueEscuro: '#e2e8f0', grad1: '#1e293b', grad2: '#020617' },
+    },
+    {
+      id: 'vinho', nome: 'Vinho e rosé',
+      claro: { destaque: '#9f1239', destaqueEscuro: '#4c0519', suave: '#ffe4e6', grad1: '#9f1239', grad2: '#4c0519' },
+      escuro: { destaque: '#fda4af', destaqueEscuro: '#ffe4e6', grad1: '#881337', grad2: '#2a0410' },
+    },
+    {
+      id: 'champagne', nome: 'Champagne e nude',
+      claro: { destaque: '#a16207', destaqueEscuro: '#713f12', suave: '#fdf2e9', grad1: '#c2885a', grad2: '#7c4a3a' },
+      escuro: { destaque: '#e7c3a1', destaqueEscuro: '#fbe8d8', grad1: '#8a5a44', grad2: '#3b2420' },
     },
   ],
 }
