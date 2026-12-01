@@ -6,6 +6,7 @@ import { Abertura } from './componentes/Selo'
 import { prepararDadosIniciais } from './dadosIniciais'
 import { pedirArmazenamentoPersistente } from './backup'
 import { aplicarTema } from './tema'
+import { atualizarCotacao } from './regras/cotacao'
 import './estilos.css'
 
 // Já marca o modo salvo antes de desenhar, para as cores certas aparecerem de primeira.
@@ -19,6 +20,8 @@ prepararDadosIniciais()
   .catch((erro) => console.error('Erro ao preparar dados iniciais', erro))
   .finally(() => {
     pedirArmazenamentoPersistente().catch(() => undefined)
+    // Cotação do dólar do dia (só com internet; sem internet fica a última salva).
+    atualizarCotacao().catch(() => undefined)
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App />

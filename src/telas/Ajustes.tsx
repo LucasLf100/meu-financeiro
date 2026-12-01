@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, lerConfig, salvarConfig } from '../db'
 import { exportarBackup, lerBackup, restaurarBackup, contarRegistros, type ArquivoBackup } from '../backup'
 import { CHAVE_MOSTRAR_AO_ABRIR, lerValor } from '../dinheiro'
+import { atualizarCotacao, lerInfoCotacao, type InfoCotacao } from '../regras/cotacao'
 import { Categorias } from './Categorias'
 import { Produtos } from './Produtos'
 import { adicionarBackup, contarParaAdicionar } from '../importar'
@@ -96,6 +97,17 @@ export function Ajustes({ aoVoltar }: { aoVoltar: () => void }) {
 
   const [tema, setTema] = useState<Tema>(lerTema)
   const [textoCotacao, setTextoCotacao] = useState('')
+  const infoCotacao = useLiveQuery(lerInfoCotacao, [], { automatica: true } as InfoCotacao)
+  const [buscando, setBuscando] = useState(false)
+
+  async function atualizarAgora() {
+    setBuscando(true)
+    const valor = await atualizarCotacao(true)
+    setBuscando(false)
+    setMensagem(valor
+      ? { tipo: 'ok', texto: `Cotação atualizada: R$ ${(valor / 100).toFixed(2).replace('.', ',')}.` }
+      : { tipo: 'erro', texto: 'Não deu para buscar agora. Confira a internet e tente de novo.' })
+  }
   const [persistente, setPersistente] = useState<boolean | null>(null)
   const [mensagem, setMensagem] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [pendente, setPendente] = useState<ArquivoBackup | null>(null)
@@ -201,12 +213,26 @@ export function Ajustes({ aoVoltar }: { aoVoltar: () => void }) {
 
           <section className="bloco">
             <h2>Dólar</h2>
-            <p className="texto-suave">Cotação usada para prever custos em US$. O valor real cobrado você lança na hora de pagar.</p>
+            <p className="texto-suave">Cotação usada para prever valores em US$. O valor real você lança na hora de pagar ou receber.</p>
+            <p className="texto-suave">
+              {infoCotacao.atualizadaEm
+                ? `Atualizada em ${new Date(infoCotacao.atualizadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (dólar comercial).`
+                : 'Ainda não foi atualizada pela internet.'}
+            </p>
             <label className="campo">
               <span>R$ por US$ 1</span>
               <input inputMode="numeric" value={textoCotacao} onChange={(e) => setTextoCotacao(mascararValor(e.target.value))} />
             </label>
-            <button className="botao" onClick={salvarCotacao}>Salvar cotação</button>
+            <div className="linha-campos">
+              <button className="botao" onClick={salvarCotacao}>Salvar cotação</button>
+              <button className="botao" onClick={atualizarAgora} disabled={buscando}>{buscando ? 'Buscando…' : 'Atualizar agora'}</button>
+            </div>
+            <Interruptor
+              rotulo="Atualizar sozinho todo dia"
+              dica="Uma vez por dia, ao abrir o app com internet. Só busca a cotação: nenhum dado seu sai do celular."
+              ligado={infoCotacao.automatica}
+              aoMudar={(v) => salvarConfig('cotacaoAutomatica', v)}
+            />
           </section>
 
           <section className="bloco">
