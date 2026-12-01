@@ -4,6 +4,7 @@ import { db, type ClienteEmpresa, type EntradaEmpresa } from '../../db'
 import { formatarReais, lerValor } from '../../dinheiro'
 import { diaDoMes, formatarDia, formatarDiaCurto, hoje, mesAtual, mesDe, nomeMes } from '../../datas'
 import { encerrarCliente, entradasEmpresaDoMes, type OcorrenciaCliente } from '../../regras/empresaMes'
+import { SeletorCategoria } from '../../componentes/SeletorCategoria'
 import { Campo, Folha, Opcoes, SeletorMes, Vazio, mascararValor, valorParaTexto } from '../../componentes/ui'
 
 function useProdutos() {
@@ -24,6 +25,7 @@ export function Entradas() {
   const [mes, setMes] = useState(mesAtual())
   const dados = useLiveQuery(() => entradasEmpresaDoMes(mes), [mes])
   const produtos = useProdutos()
+  const categorias = useLiveQuery(() => db.categorias.where({ modo: 'empresa' }).toArray(), [], [])
   const [recebendo, setRecebendo] = useState<OcorrenciaCliente | null>(null)
   const [cliente, setCliente] = useState<ClienteEmpresa | 'novo' | null>(null)
   const [avulsa, setAvulsa] = useState<EntradaEmpresa | 'nova' | null>(null)
@@ -94,7 +96,7 @@ export function Entradas() {
           <div className="lista">
             {avulsas.map((e) => (
               <button key={e.id} className="item" onClick={() => setAvulsa(e)}>
-                <span className="item-icone" style={{ background: 'var(--ok-fundo)' }}>💰</span>
+                <span className="item-icone" style={{ background: 'var(--ok-fundo)' }}>{categorias.find((c) => c.id === e.categoriaId)?.icone ?? '💰'}</span>
                 <span className="item-texto">
                   <strong>{e.descricao}</strong>
                   <small>{formatarDiaCurto(e.data)}{nomeProduto(e.produtoId) ? ` · ${nomeProduto(e.produtoId)}` : ''}</small>
@@ -136,6 +138,7 @@ function FormRecebido({ ocorrencia, mes, aoFechar }: { ocorrencia: OcorrenciaCli
       valor,
       data,
       produtoId: ocorrencia.cliente.produtoId,
+      categoriaId: ocorrencia.cliente.categoriaId,
     })
     aoFechar()
   }
@@ -161,6 +164,7 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
   const [dia, setDia] = useState(String(cliente?.dia ?? 10))
   const [produtoId, setProdutoId] = useState<number | undefined>(cliente?.produtoId)
   const [inicio, setInicio] = useState(cliente?.inicio ?? mes)
+  const [categoriaId, setCategoriaId] = useState<number | undefined>(cliente?.categoriaId)
   const [encerrando, setEncerrando] = useState(false)
   const [erro, setErro] = useState('')
 
@@ -170,7 +174,7 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
     if (!nome.trim()) return setErro('Dê um nome para o cliente.')
     if (!valor || valor <= 0) return setErro('Informe o valor por mês.')
     if (!d || d < 1 || d > 31) return setErro('Dia entre 1 e 31.')
-    await db.clientes.put({ ...(cliente ?? {}), nome: nome.trim(), valor, dia: d, produtoId, inicio, ativa: 1 })
+    await db.clientes.put({ ...(cliente ?? {}), nome: nome.trim(), valor, dia: d, produtoId, inicio, ativa: 1, categoriaId })
     aoFechar()
   }
 
@@ -191,6 +195,9 @@ function FormCliente({ cliente, mes, aoFechar }: { cliente?: ClienteEmpresa; mes
           <input type="month" value={inicio} onChange={(e) => e.target.value && setInicio(e.target.value)} />
         </Campo>
       </div>
+      <Campo rotulo="Categoria">
+        <SeletorCategoria modo="empresa" tipo="entrada" valor={categoriaId} aoMudar={setCategoriaId} />
+      </Campo>
       <SeletorProduto valor={produtoId} aoMudar={setProdutoId} />
       {cliente?.fim && <p className="texto-suave">Encerrado depois de {nomeMes(cliente.fim)}.</p>}
       {erro && <p className="aviso aviso-erro">{erro}</p>}
@@ -214,11 +221,12 @@ function FormEntradaAvulsa({ entrada, mes, aoFechar }: { entrada?: EntradaEmpres
   const [descricao, setDescricao] = useState(entrada?.descricao ?? '')
   const [data, setData] = useState(entrada?.data ?? dataNoMes(mes))
   const [produtoId, setProdutoId] = useState<number | undefined>(entrada?.produtoId)
+  const [categoriaId, setCategoriaId] = useState<number | undefined>(entrada?.categoriaId)
   const [erro, setErro] = useState('')
   async function salvar() {
     const valor = lerValor(textoValor)
     if (!valor || valor <= 0) return setErro('Informe o valor.')
-    await db.entradasEmpresa.put({ ...(entrada ?? {}), valor, descricao: descricao.trim() || 'Entrada', data, competencia: mesDe(data), produtoId })
+    await db.entradasEmpresa.put({ ...(entrada ?? {}), valor, descricao: descricao.trim() || 'Entrada', data, competencia: mesDe(data), produtoId, categoriaId })
     aoFechar()
   }
   return (
@@ -232,6 +240,9 @@ function FormEntradaAvulsa({ entrada, mes, aoFechar }: { entrada?: EntradaEmpres
       </Campo>
       <Campo rotulo="Data">
         <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
+      </Campo>
+      <Campo rotulo="Categoria">
+        <SeletorCategoria modo="empresa" tipo="entrada" valor={categoriaId} aoMudar={setCategoriaId} />
       </Campo>
       <SeletorProduto valor={produtoId} aoMudar={setProdutoId} />
       {erro && <p className="aviso aviso-erro">{erro}</p>}

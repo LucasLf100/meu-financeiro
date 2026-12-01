@@ -5,6 +5,7 @@ import { formatarReais, lerValor } from '../dinheiro'
 import { diaDoMes, formatarDia, formatarDiaCurto, hoje, mesAtual, mesDe, nomeMes, prazo, somarMeses } from '../datas'
 import { encerrarRecebimento, recebimentosDoMes, type OcorrenciaRecebimento } from '../regras/recebimentos'
 import { BarraProgresso, Campo, Etiqueta, Folha, SeletorMes, Vazio, valorParaTexto, mascararValor } from '../componentes/ui'
+import { SeletorCategoria } from '../componentes/SeletorCategoria'
 
 export function Recebimentos() {
   const [mes, setMes] = useState(mesAtual())
@@ -98,7 +99,7 @@ function AcoesRecebimento({ ocorrencia, mes, aoFechar }: { ocorrencia: Ocorrenci
   async function confirmar() {
     const valor = lerValor(textoValor)
     if (!valor || valor <= 0) return setErro('Informe o valor recebido.')
-    await db.entradas.add({ recebimentoId: recebimento.id, competencia: mes, descricao: recebimento.nome, valor, data })
+    await db.entradas.add({ recebimentoId: recebimento.id, competencia: mes, descricao: recebimento.nome, valor, data, categoriaId: recebimento.categoriaId })
     aoFechar()
   }
 
@@ -146,6 +147,7 @@ function FormRecebimento({ recebimento, mes, aoFechar }: { recebimento?: Recebim
   const [nome, setNome] = useState(recebimento?.nome ?? '')
   const [textoValor, setTextoValor] = useState(valorParaTexto(recebimento?.valor))
   const [dia, setDia] = useState(recebimento?.dia ?? 5)
+  const [categoriaId, setCategoriaId] = useState<number | undefined>(recebimento?.categoriaId)
   const [erro, setErro] = useState('')
 
   async function salvar() {
@@ -153,7 +155,7 @@ function FormRecebimento({ recebimento, mes, aoFechar }: { recebimento?: Recebim
     if (!nome.trim()) return setErro('Dê um nome, por exemplo “Salário”.')
     if (!valor || valor <= 0) return setErro('Informe o valor.')
     if (dia < 1 || dia > 31) return setErro('O dia vai de 1 a 31.')
-    await db.recebimentos.put({ ...(recebimento ?? { inicio: mes, ativa: 1 as const }), nome: nome.trim(), valor, dia })
+    await db.recebimentos.put({ ...(recebimento ?? { inicio: mes, ativa: 1 as const }), nome: nome.trim(), valor, dia, categoriaId })
     aoFechar()
   }
 
@@ -170,6 +172,9 @@ function FormRecebimento({ recebimento, mes, aoFechar }: { recebimento?: Recebim
           <input type="number" inputMode="numeric" min={1} max={31} value={dia} onChange={(e) => setDia(Number(e.target.value))} />
         </Campo>
       </div>
+      <Campo rotulo="Categoria">
+        <SeletorCategoria modo="pessoal" tipo="entrada" valor={categoriaId} aoMudar={setCategoriaId} />
+      </Campo>
       <p className="texto-suave">
         {recebimento ? 'A mudança vale para os meses ainda não recebidos.' : `Começa a contar em ${nomeMes(mes)}, no dia ${diaDoMes(mes, dia).slice(8)}.`}
       </p>
@@ -183,12 +188,13 @@ function FormEntrada({ entrada, mes, aoFechar }: { entrada?: Entrada; mes: strin
   const [textoValor, setTextoValor] = useState(valorParaTexto(entrada?.valor))
   const [descricao, setDescricao] = useState(entrada?.descricao ?? '')
   const [data, setData] = useState(entrada?.data ?? (mes === mesAtual() ? hoje() : `${mes}-01`))
+  const [categoriaId, setCategoriaId] = useState<number | undefined>(entrada?.categoriaId)
   const [erro, setErro] = useState('')
 
   async function salvar() {
     const valor = lerValor(textoValor)
     if (!valor || valor <= 0) return setErro('Informe o valor.')
-    await db.entradas.put({ ...(entrada ?? {}), descricao: descricao.trim() || 'Recebimento', valor, data, competencia: mesDe(data) })
+    await db.entradas.put({ ...(entrada ?? {}), descricao: descricao.trim() || 'Recebimento', valor, data, competencia: mesDe(data), categoriaId })
     aoFechar()
   }
 
@@ -200,6 +206,9 @@ function FormEntrada({ entrada, mes, aoFechar }: { entrada?: Entrada; mes: strin
       </div>
       <Campo rotulo="Descrição">
         <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Freela site" maxLength={60} />
+      </Campo>
+      <Campo rotulo="Categoria">
+        <SeletorCategoria modo="pessoal" tipo="entrada" valor={categoriaId} aoMudar={setCategoriaId} />
       </Campo>
       <Campo rotulo="Data">
         <input type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />

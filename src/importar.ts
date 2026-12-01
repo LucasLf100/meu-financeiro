@@ -70,7 +70,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
     // Categorias: mesma categoria = mesmo modo e mesmo nome.
     const categorias = await db.categorias.toArray()
     for (const c of linhas<Categoria>(backup, 'categorias')) {
-      const existente = categorias.find((x) => x.modo === c.modo && chave(x.nome) === chave(c.nome))
+      const existente = categorias.find((x) => x.modo === c.modo && x.tipo === c.tipo && chave(x.nome) === chave(c.nome))
       if (existente) { mCategoria.set(c.id!, existente.id!); repetido(); continue }
       const { id, ...resto } = c
       mCategoria.set(id!, (await db.categorias.add(resto)) as number); novo()
@@ -90,6 +90,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
       mProduto.set(id!, (await db.produtos.add(resto)) as number); novo()
     }
     const produto = (id?: number) => (id ? mProduto.get(id) : undefined)
+    const catOpcional = (id?: number) => (id !== undefined ? mCategoria.get(id) : undefined)
 
     const cartoes = await db.cartoes.toArray()
     for (const c of linhas<Cartao>(backup, 'cartoes')) {
@@ -113,7 +114,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
       const existente = recebimentos.find((x) => chave(x.nome) === chave(r.nome))
       if (existente) { mRecebimento.set(r.id!, existente.id!); repetido(); continue }
       const { id, ...resto } = r
-      mRecebimento.set(id!, (await db.recebimentos.add(resto)) as number); novo()
+      mRecebimento.set(id!, (await db.recebimentos.add({ ...resto, categoriaId: catOpcional(resto.categoriaId) })) as number); novo()
     }
 
     const plataformas = await db.plataformas.toArray()
@@ -121,7 +122,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
       const existente = plataformas.find((x) => chave(x.nome) === chave(p.nome))
       if (existente) { mPlataforma.set(p.id!, existente.id!); repetido(); continue }
       const { id, ...resto } = p
-      mPlataforma.set(id!, (await db.plataformas.add({ ...resto, produtoId: produto(resto.produtoId) })) as number); novo()
+      mPlataforma.set(id!, (await db.plataformas.add({ ...resto, produtoId: produto(resto.produtoId), categoriaId: catOpcional(resto.categoriaId) })) as number); novo()
     }
 
     const cobrancas = await db.cobrancas.toArray()
@@ -209,7 +210,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
         : entradas.some((x) => !x.recebimentoId && x.data === e.data && x.valor === e.valor && chave(x.descricao) === chave(e.descricao))
       if (igual) { repetido(); continue }
       const { id: _id, ...resto } = e
-      await db.entradas.add({ ...resto, recebimentoId }); novo()
+      await db.entradas.add({ ...resto, recebimentoId, categoriaId: catOpcional(resto.categoriaId) }); novo()
     }
 
     const mCliente = new Map<number, number>()
@@ -218,7 +219,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
       const existente = clientes.find((x) => chave(x.nome) === chave(c.nome))
       if (existente) { mCliente.set(c.id!, existente.id!); repetido(); continue }
       const { id, ...resto } = c
-      mCliente.set(id!, (await db.clientes.add({ ...resto, produtoId: produto(resto.produtoId) })) as number); novo()
+      mCliente.set(id!, (await db.clientes.add({ ...resto, produtoId: produto(resto.produtoId), categoriaId: catOpcional(resto.categoriaId) })) as number); novo()
     }
 
     const entradasEmpresa = await db.entradasEmpresa.toArray()
@@ -229,7 +230,7 @@ export async function adicionarBackup(backup: ArquivoBackup): Promise<ResultadoI
         : entradasEmpresa.some((x) => !x.clienteId && x.data === e.data && x.valor === e.valor && chave(x.descricao) === chave(e.descricao))
       if (igual) { repetido(); continue }
       const { id: _id, ...resto } = e
-      await db.entradasEmpresa.add({ ...resto, clienteId, produtoId: produto(resto.produtoId) }); novo()
+      await db.entradasEmpresa.add({ ...resto, clienteId, produtoId: produto(resto.produtoId), categoriaId: catOpcional(resto.categoriaId) }); novo()
     }
   })
 

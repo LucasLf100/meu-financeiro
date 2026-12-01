@@ -6,6 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, lerConfig, type Cobranca, type Plataforma } from '../../db'
 import { formatarReais, lerValor } from '../../dinheiro'
 import { diaDoMes, formatarDiaCurto, hoje, mesAtual, somarMeses } from '../../datas'
+import { SeletorCategoria } from '../../componentes/SeletorCategoria'
 import { Campo, Folha, Opcoes, mascararValor, valorParaTexto } from '../../componentes/ui'
 
 type Fixo = { plataforma: Plataforma & { id: number }; cobranca?: Cobranca & { id: number } }
@@ -75,6 +76,7 @@ export function FormGastoFixo({ fixo, aoFechar }: { fixo?: Fixo; aoFechar: () =>
   const [dia, setDia] = useState(c?.proximaRenovacao ? String(Number(c.proximaRenovacao.slice(8, 10))) : '10')
   const [dataAnual, setDataAnual] = useState(c?.proximaRenovacao ?? '')
   const [produtoId, setProdutoId] = useState<number | undefined>(fixo?.plataforma.produtoId)
+  const [categoriaId, setCategoriaId] = useState<number | undefined>(fixo?.plataforma.categoriaId)
   const [euPago, setEuPago] = useState<boolean | undefined>(c?.pagoPorMim)
   const [excluindo, setExcluindo] = useState(false)
   const [erro, setErro] = useState('')
@@ -99,6 +101,7 @@ export function FormGastoFixo({ fixo, aoFechar }: { fixo?: Fixo; aoFechar: () =>
         nome: nome.trim(),
         descricao: frequencia === 'anual' ? 'Gasto fixo anual' : 'Gasto fixo mensal',
         produtoId: produtoId || undefined,
+        categoriaId,
         fixo: 1,
       })) as number
       await db.cobrancas.put({
@@ -143,6 +146,9 @@ export function FormGastoFixo({ fixo, aoFechar }: { fixo?: Fixo; aoFechar: () =>
           <input type="date" value={dataAnual} onChange={(e) => setDataAnual(e.target.value)} />
         </Campo>
       )}
+      <Campo rotulo="Categoria">
+        <SeletorCategoria modo="empresa" valor={categoriaId} aoMudar={setCategoriaId} />
+      </Campo>
       {produtos.length > 0 && (
         <Campo rotulo="Produto">
           <Opcoes rotulo="Produto" opcoes={[{ valor: 0, rotulo: 'Geral' }, ...produtos.map((p) => ({ valor: p.id!, rotulo: p.nome }))]} valor={produtoId ?? 0} aoMudar={(v) => setProdutoId(v || undefined)} />

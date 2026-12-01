@@ -8,8 +8,13 @@ import { CORES } from '../componentes/SeletorCategoria'
 export function Categorias() {
   const [modo, setModo] = useState<Modo>('pessoal')
   const [editando, setEditando] = useState<Categoria | null>(null)
+  const [tipo, setTipo] = useState<'saida' | 'entrada'>('saida')
   const [verArquivadas, setVerArquivadas] = useState(false)
-  const categorias = useLiveQuery(() => db.categorias.where({ modo }).sortBy('ordem'), [modo], [])
+  const categorias = useLiveQuery(
+    async () => (await db.categorias.where({ modo }).sortBy('ordem')).filter((c) => (c.tipo ?? 'saida') === tipo),
+    [modo, tipo],
+    [],
+  )
   const ativas = categorias.filter((c) => !c.arquivada)
   const arquivadas = categorias.filter((c) => c.arquivada)
 
@@ -21,6 +26,7 @@ export function Categorias() {
     <section className="bloco">
       <h2>Categorias</h2>
       <Opcoes rotulo="Modo" opcoes={[{ valor: 'pessoal' as Modo, rotulo: 'Pessoal' }, { valor: 'empresa' as Modo, rotulo: 'Empresa' }]} valor={modo} aoMudar={setModo} />
+      <Opcoes rotulo="Tipo" opcoes={[{ valor: 'saida' as const, rotulo: '📤 De saídas' }, { valor: 'entrada' as const, rotulo: '📥 De entradas' }]} valor={tipo} aoMudar={setTipo} />
       <div className="lista">
         {ativas.map((c) => (
           <div key={c.id} className="item item-estatico">
@@ -33,7 +39,7 @@ export function Categorias() {
       </div>
       <button
         className="botao"
-        onClick={() => setEditando({ modo, nome: '', icone: '🏷️', cor: CORES[0], arquivada: 0, ordem: categorias.length })}
+        onClick={() => setEditando({ modo, nome: '', icone: '🏷️', cor: CORES[0], arquivada: 0, ordem: categorias.length, tipo: tipo === 'entrada' ? 'entrada' : undefined })}
       >
         + Nova categoria
       </button>
@@ -68,28 +74,43 @@ function FormCategoria({ categoria, aoFechar }: { categoria: Categoria; aoFechar
   const [cor, setCor] = useState(categoria.cor)
   const [erro, setErro] = useState('')
   const [excluindo, setExcluindo] = useState(false)
-  const ehOutros = categoria.nome.trim().toLowerCase() === 'outros'
+  const entrada = categoria.tipo === 'entrada'
+  const nomeOutros = entrada ? 'Outras entradas' : 'Outros'
+  const ehOutros = categoria.nome.trim().toLowerCase() === nomeOutros.toLowerCase()
   // Quantos lançamentos usam a categoria (vão para "Outros" ao excluir).
   const usos = useLiveQuery(async () => {
     if (!categoria.id) return 0
     const id = categoria.id
-    const [g, c, e] = await Promise.all([
+    const contagens = await Promise.all([
       db.gastos.where({ categoriaId: id }).count(),
       db.contas.filter((x) => x.categoriaId === id).count(),
       db.gastosEmpresa.where({ categoriaId: id }).count(),
+      db.plataformas.filter((x) => x.categoriaId === id).count(),
+      db.recebimentos.filter((x) => x.categoriaId === id).count(),
+      db.entradas.filter((x) => x.categoriaId === id).count(),
+      db.clientes.filter((x) => x.categoriaId === id).count(),
+      db.entradasEmpresa.filter((x) => x.categoriaId === id).count(),
     ])
-    return g + c + e
+    return contagens.reduce((s, n) => s + n, 0)
   }, [categoria.id], 0)
 
   async function excluir() {
     const id = categoria.id!
-    await db.transaction('rw', db.categorias, db.gastos, db.contas, db.gastosEmpresa, async () => {
-      const doModo = await db.categorias.where({ modo: categoria.modo }).toArray()
-      const outros = doModo.find((c) => c.id !== id && c.nome.trim().toLowerCase() === 'outros')
-      const destino = outros?.id ?? (await db.categorias.add({ modo: categoria.modo, nome: 'Outros', icone: '📦', cor: '#64748b', arquivada: 0, ordem: doModo.length }))
-      await db.gastos.where({ categoriaId: id }).modify({ categoriaId: destino as number })
-      await db.contas.filter((x) => x.categoriaId === id).modify({ categoriaId: destino as number })
-      await db.gastosEmpresa.where({ categoriaId: id }).modify({ categoriaId: destino as number })
+    const tabelas = [db.categorias, db.gastos, db.contas, db.gastosEmpresa, db.plataformas, db.recebimentos, db.entradas, db.clientes, db.entradasEmpresa]
+    await db.transaction('rw', tabelas, async () => {
+      const doModo = (await db.categorias.where({ modo: categoria.modo }).toArray()).filter((c) => c.tipo === categoria.tipo)
+      const outros = doModo.find((c) => c.id !== id && c.nome.trim().toLowerCase() === nomeOutros.toLowerCase())
+      const destino = (outros?.id ??
+        (await db.categorias.add({ modo: categoria.modo, nome: nomeOutros, icone: entrada ? '💰' : '📦', cor: '#64748b', arquivada: 0, ordem: doModo.length, tipo: categoria.tipo }))) as number
+      const mover = { categoriaId: destino }
+      await db.gastos.where({ categoriaId: id }).modify(mover)
+      await db.contas.filter((x) => x.categoriaId === id).modify(mover)
+      await db.gastosEmpresa.where({ categoriaId: id }).modify(mover)
+      await db.plataformas.filter((x) => x.categoriaId === id).modify(mover)
+      await db.recebimentos.filter((x) => x.categoriaId === id).modify(mover)
+      await db.entradas.filter((x) => x.categoriaId === id).modify(mover)
+      await db.clientes.filter((x) => x.categoriaId === id).modify(mover)
+      await db.entradasEmpresa.filter((x) => x.categoriaId === id).modify(mover)
       await db.categorias.delete(id)
     })
     aoFechar()
@@ -124,12 +145,12 @@ function FormCategoria({ categoria, aoFechar }: { categoria: Categoria; aoFechar
       {categoria.id && !ehOutros && !excluindo && (
         <button className="botao botao-texto-perigo" onClick={() => setExcluindo(true)}>Excluir categoria</button>
       )}
-      {categoria.id && ehOutros && <p className="texto-suave">“Outros” não pode ser excluída: é para onde vão os lançamentos das categorias excluídas.</p>}
+      {categoria.id && ehOutros && <p className="texto-suave">“{nomeOutros}” não pode ser excluída: é para onde vão os lançamentos das categorias excluídas.</p>}
       {excluindo && (
         <div className="confirmacao">
           <p>
             Excluir “{categoria.nome}”?{' '}
-            {usos ? `${usos} lançamento${usos > 1 ? 's passam' : ' passa'} para “Outros”.` : 'Nenhum lançamento usa essa categoria.'}
+            {usos ? `${usos} lançamento${usos > 1 ? 's passam' : ' passa'} para “${nomeOutros}”.` : 'Nenhum lançamento usa essa categoria.'}
           </p>
           <div className="linha-campos">
             <button className="botao" onClick={() => setExcluindo(false)}>Cancelar</button>

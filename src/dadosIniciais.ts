@@ -1,4 +1,4 @@
-import { db, type Categoria, type Modo } from './db'
+import { categoriasDeEntrada, db, type Categoria, type Modo } from './db'
 
 const PESSOAL: Array<[string, string, string]> = [
   ['Alimentação', '🍽️', '#f97316'],
@@ -39,7 +39,7 @@ export async function prepararDadosIniciais(): Promise<void> {
   await db.transaction('rw', db.categorias, db.config, async () => {
     if (await db.config.get('dadosIniciais')) return
     if ((await db.categorias.count()) === 0) {
-      await db.categorias.bulkAdd([...montar('pessoal', PESSOAL), ...montar('empresa', EMPRESA)])
+      await db.categorias.bulkAdd([...montar('pessoal', PESSOAL), ...montar('empresa', EMPRESA), ...categoriasDeEntrada()])
     }
     await db.config.put({ chave: 'dadosIniciais', valor: new Date().toISOString() })
   })

@@ -5,16 +5,21 @@ import { db, type Modo } from '../db'
 export const CORES = ['#f97316', '#ef4444', '#ec4899', '#d946ef', '#a855f7', '#6366f1', '#0ea5e9', '#14b8a6', '#16a34a', '#65a30d', '#a16207', '#64748b']
 
 /** Grade de categorias, ordenadas pelas mais usadas, com criação rápida. */
-export function SeletorCategoria({ modo, valor, aoMudar }: { modo: Modo; valor?: number; aoMudar: (id: number) => void }) {
+export function SeletorCategoria({ modo, valor, aoMudar, tipo }: { modo: Modo; valor?: number; aoMudar: (id: number) => void; tipo?: 'entrada' }) {
   const categorias = useLiveQuery(
     async () => {
-      const lista = await db.categorias.where({ modo, arquivada: 0 }).toArray()
-      const tabela = modo === 'pessoal' ? db.gastos : db.gastosEmpresa
+      const lista = (await db.categorias.where({ modo, arquivada: 0 }).toArray()).filter((c) => c.tipo === tipo)
       const uso = new Map<number, number>()
-      await tabela.each((g) => uso.set(g.categoriaId, (uso.get(g.categoriaId) ?? 0) + 1))
+      const contar = (id?: number) => id !== undefined && uso.set(id, (uso.get(id) ?? 0) + 1)
+      if (tipo === 'entrada') {
+        if (modo === 'pessoal') await db.entradas.each((e) => contar(e.categoriaId))
+        else await db.entradasEmpresa.each((e) => contar(e.categoriaId))
+      } else {
+        await (modo === 'pessoal' ? db.gastos : db.gastosEmpresa).each((g) => contar(g.categoriaId))
+      }
       return lista.sort((a, b) => (uso.get(b.id!) ?? 0) - (uso.get(a.id!) ?? 0) || a.ordem - b.ordem)
     },
-    [modo],
+    [modo, tipo],
     [],
   )
   const [criando, setCriando] = useState(false)
@@ -36,6 +41,7 @@ export function SeletorCategoria({ modo, valor, aoMudar }: { modo: Modo; valor?:
       cor: CORES[Math.floor(Math.random() * CORES.length)],
       arquivada: 0,
       ordem: 999,
+      tipo,
     })
     aoMudar(id as number)
     setCriando(false)

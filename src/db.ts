@@ -2,6 +2,21 @@ import Dexie, { type EntityTable } from 'dexie'
 
 export type Modo = 'pessoal' | 'empresa'
 
+/** Categorias de entrada que todo app começa tendo. */
+export function categoriasDeEntrada(): Categoria[] {
+  const lista: Array<[Modo, string, string, string]> = [
+    ['pessoal', 'Salário', '💼', '#16a34a'],
+    ['pessoal', 'Freela e extras', '💻', '#0ea5e9'],
+    ['pessoal', 'Rendimentos', '📈', '#a855f7'],
+    ['pessoal', 'Outras entradas', '💰', '#64748b'],
+    ['empresa', 'Vendas', '🛍️', '#16a34a'],
+    ['empresa', 'Serviços', '🛠️', '#0ea5e9'],
+    ['empresa', 'Mensalidades e contratos', '🔁', '#a855f7'],
+    ['empresa', 'Outras entradas', '💰', '#64748b'],
+  ]
+  return lista.map(([modo, nome, icone, cor], ordem) => ({ modo, nome, icone, cor, arquivada: 0, ordem, tipo: 'entrada' }))
+}
+
 export interface Categoria {
   id?: number
   modo: Modo
@@ -10,6 +25,7 @@ export interface Categoria {
   cor: string
   arquivada: 0 | 1
   ordem: number
+  tipo?: 'entrada' // vazio = categoria de saída (gastos); 'entrada' = de dinheiro que entra
 }
 
 export type FormaPagamento = 'debito' | 'pix' | 'dinheiro' | 'credito'
@@ -115,6 +131,7 @@ export interface Plataforma {
   status: StatusPlataforma
   observacoes?: string
   fixo?: 0 | 1 // gasto fixo da empresa (contador, aluguel…), não uma plataforma de software
+  categoriaId?: number
 }
 
 export type TipoCobranca = 'mensal' | 'anual' | 'unica' | 'uso' | 'gratis'
@@ -178,6 +195,7 @@ export interface ClienteEmpresa {
   inicio: string // AAAA-MM
   fim?: string // AAAA-MM
   ativa: 0 | 1
+  categoriaId?: number
 }
 
 /** Dinheiro que entrou na empresa: de um cliente recorrente ou avulso (venda, serviço). */
@@ -189,6 +207,7 @@ export interface EntradaEmpresa {
   valor: number
   data: string
   produtoId?: number
+  categoriaId?: number
 }
 
 export interface Retirada {
@@ -207,6 +226,7 @@ export interface RecebimentoFixo {
   inicio: string // AAAA-MM
   fim?: string // AAAA-MM
   ativa: 0 | 1
+  categoriaId?: number
 }
 
 /** Dinheiro que entrou de fato: confirmação de um recebimento fixo ou um valor avulso do mês. */
@@ -217,6 +237,7 @@ export interface Entrada {
   descricao: string
   valor: number
   data: string // AAAA-MM-DD
+  categoriaId?: number
 }
 
 export interface Config {
@@ -273,6 +294,13 @@ export class BancoFinanceiro extends Dexie {
     this.version(4).stores({
       clientes: '++id, ativa, produtoId',
       entradasEmpresa: '++id, clienteId, competencia, data, produtoId',
+    })
+    // v5: categorias também para entradas (salário, vendas…).
+    this.version(5).stores({}).upgrade(async (tx) => {
+      const tabela = tx.table('categorias')
+      const todas = (await tabela.toArray()) as Categoria[]
+      if (!todas.length || todas.some((c) => c.tipo === 'entrada')) return
+      await tabela.bulkAdd(categoriasDeEntrada())
     })
   }
 }
