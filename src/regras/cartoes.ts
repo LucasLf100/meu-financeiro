@@ -1,4 +1,4 @@
-import { db, type Cartao, type Gasto, type Parcela } from '../db'
+import { db, type Cartao, type Gasto, type Parcela, type Modo } from '../db'
 import { formaDaConta, ocorrenciasDoMes, type OcorrenciaConta } from './contas'
 import { diaDoMes, hoje, mesDe, somarMeses } from '../datas'
 
@@ -173,8 +173,13 @@ export async function recalcularFaturasDoCartao(cartao: Cartao & { id: number })
 }
 
 /** Contas fixas pagas neste cartão que vencem no mês da fatura (assinaturas, mensalidades…). */
+/** Cartão pessoal (true) ou corporativo da empresa (false). */
+export const ehPessoal = (c: Cartao) => c.modo !== 'empresa'
+export const doModo = (c: Cartao, modo: Modo) => (modo === 'empresa' ? c.modo === 'empresa' : c.modo !== 'empresa')
+
 export async function contasDoCartao(cartaoId: number, fatura: string): Promise<OcorrenciaConta[]> {
-  const cartoes = (await db.cartoes.toArray()).sort((a, b) => a.id! - b.id!)
+  // Contas fixas do Pessoal só vão para cartões pessoais.
+  const cartoes = (await db.cartoes.toArray()).filter(ehPessoal).sort((a, b) => a.id! - b.id!)
   return (await ocorrenciasDoMes(fatura)).filter(
     (o) => formaDaConta(o.conta) === 'cartao' && cartaoDaConta(o.conta.nome, o.conta.cartaoId, cartoes) === cartaoId,
   )
@@ -243,9 +248,9 @@ export interface FaturaDoMes {
 }
 
 /** Faturas de cartão que vencem no mês, com as compras e as contas fixas do cartão agrupadas. */
-export async function faturasDoMes(mes: string): Promise<FaturaDoMes[]> {
+export async function faturasDoMes(mes: string, modo: Modo = 'pessoal'): Promise<FaturaDoMes[]> {
   const [cartoes, parcelas, pagamentos] = await Promise.all([
-    db.cartoes.toArray(),
+    db.cartoes.filter((c) => doModo(c, modo)).toArray(),
     db.parcelas.where({ fatura: mes }).toArray(),
     db.pagamentosFatura.where({ fatura: mes }).toArray(),
   ])
@@ -308,9 +313,9 @@ export interface ResumoFatura {
 }
 
 /** Todas as faturas com valor, de todos os cartões, com a informação de pagas ou não. */
-export async function listarFaturas(): Promise<ResumoFatura[]> {
+export async function listarFaturas(modo: Modo = 'pessoal'): Promise<ResumoFatura[]> {
   const [cartoes, parcelas, pagamentos] = await Promise.all([
-    db.cartoes.toArray(),
+    db.cartoes.filter((c) => doModo(c, modo)).toArray(),
     db.parcelas.toArray(),
     db.pagamentosFatura.toArray(),
   ])

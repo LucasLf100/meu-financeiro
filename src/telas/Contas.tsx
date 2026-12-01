@@ -321,7 +321,7 @@ export function AcoesConta({ ocorrencia, aoFechar }: { ocorrencia: OcorrenciaCon
   const [data, setData] = useState(hoje())
   const formaCostume = formaDaConta(conta)
   const [comoPagou, setComoPagou] = useState<Exclude<FormaConta, 'varia'> | ''>(formaCostume && formaCostume !== 'varia' ? formaCostume : '')
-  const cartoesAtivos = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).toArray(), [], [])
+  const cartoesAtivos = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).filter((c) => c.modo !== 'empresa').toArray(), [], [])
   const [cartaoPago, setCartaoPago] = useState<number | undefined>(conta.cartaoId)
   const cartaoPagoEscolhido = cartaoPago ?? cartoesAtivos[0]?.id
   const [comReserva, setComReserva] = useState(false)
@@ -445,7 +445,7 @@ function FormConta({
   const [modo, setModo] = useState<ModoEdicao>('este-e-proximos')
   const [forma, setForma] = useState<FormaConta | ''>(conta ? formaDaConta(conta) ?? '' : '')
   const [frequencia, setFrequencia] = useState<'mensal' | 'anual'>(conta?.frequencia ?? 'mensal')
-  const cartoes = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).toArray(), [], [])
+  const cartoes = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).filter((c) => c.modo !== 'empresa').toArray(), [], [])
   const [cartaoId, setCartaoId] = useState<number | undefined>(conta?.cartaoId)
   const cartaoEscolhido = cartaoId ?? cartoes[0]?.id
   const [mesAnual, setMesAnual] = useState(mes)

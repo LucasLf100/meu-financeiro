@@ -8,6 +8,7 @@ import { Etiqueta, Opcoes, SeletorMes, Vazio } from '../../componentes/ui'
 import { FormGastoEmpresa, FormPagamento } from './Formularios'
 import { DetalhePlataforma } from './Plataformas'
 import { ListaGastosFixos } from './GastosFixos'
+import { Cartoes } from '../Cartoes'
 
 export function MarcaOrigem({ item }: { item: Pick<SaidaPaga, 'origem' | 'reembolsadoEm'> }) {
   const o = ORIGENS.find((x) => x.valor === item.origem)!
@@ -128,6 +129,12 @@ export function Saidas() {
       <button className="botao" onClick={() => setGasto('novo')}>+ Gasto da empresa</button>
 
       <ListaGastosFixos />
+
+      <section className="bloco">
+        <h2>Cartões da empresa</h2>
+        <p className="texto-suave">Os gastos já entram nas Saídas no dia da compra; a fatura é só para acompanhar e marcar como paga.</p>
+        <Cartoes modo="empresa" />
+      </section>
 
       {pagando && <FormPagamento cobranca={pagando.cobranca} nome={pagando.plataforma.nome} aoFechar={() => setPagando(null)} />}
       {gasto && <FormGastoEmpresa gasto={gasto === 'novo' ? undefined : gasto} aoFechar={() => setGasto(null)} />}

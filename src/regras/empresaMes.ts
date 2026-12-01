@@ -7,12 +7,20 @@ import { emReais, lerCotacao, plataformaConta, proximaData } from './empresa'
 
 export const ORIGENS: Array<{ valor: OrigemPagamento; rotulo: string; icone: string; dica: string }> = [
   { valor: 'caixa', rotulo: 'Caixa da empresa', icone: '🏢', dica: 'Saiu da conta da empresa. Não mexe no Pessoal.' },
-  { valor: 'cartao-empresa', rotulo: 'Cartão da empresa', icone: '💼', dica: 'Cartão corporativo. Não mexe no Pessoal.' },
+  { valor: 'cartao-empresa', rotulo: 'Cartão da empresa', icone: '💼', dica: 'Cartão corporativo: entra na fatura dele (em Saídas). Não mexe no Pessoal.' },
   { valor: 'bolso', rotulo: 'Do meu bolso', icone: '👤', dica: 'Pix, débito ou dinheiro seu. Entra no Pessoal e a empresa te reembolsa.' },
   { valor: 'cartao-pessoal', rotulo: 'Meu cartão', icone: '💳', dica: 'Entra na fatura do seu cartão pessoal e a empresa te reembolsa.' },
 ]
 
 export const pagoPorMim = (origem?: OrigemPagamento) => origem === 'bolso' || origem === 'cartao-pessoal'
+
+/** Origem que lança a compra numa fatura de cartão (pessoal ou da empresa). */
+export const usaCartao = (origem?: OrigemPagamento) => origem === 'cartao-pessoal' || origem === 'cartao-empresa'
+
+async function categoriaEmpresaPadrao(): Promise<number> {
+  const lista = (await db.categorias.where({ modo: 'empresa' }).toArray()).filter((c) => !c.tipo)
+  return (lista.find((c) => /assinatura|ferramenta/i.test(c.nome)) ?? lista.find((c) => c.nome === 'Outros') ?? lista[0])?.id ?? 0
+}
 
 /** Origem de registros antigos (sem o campo): "pago por mim" vira "do meu bolso". */
 export function origemDe(r: { origem?: OrigemPagamento; pagoPorMim: boolean }): OrigemPagamento {
@@ -20,12 +28,17 @@ export function origemDe(r: { origem?: OrigemPagamento; pagoPorMim: boolean }): 
 }
 
 /** Cria a compra correspondente na fatura do cartão pessoal (à vista). Devolve o id do gasto pessoal. */
-export async function lancarNoCartaoPessoal(dados: { descricao: string; valor: number; data: string; cartaoId: number; parcelas?: number }): Promise<number> {
+export async function lancarNoCartaoPessoal(dados: { descricao: string; valor: number; data: string; cartaoId: number; parcelas?: number; empresa?: { categoriaId: number } }): Promise<number | undefined> {
+  // O cartão tem que ser do tipo certo: pessoal para Meu cartão, corporativo para Cartão da empresa.
+  const cartao = await db.cartoes.get(dados.cartaoId)
+  if (!cartao || (cartao.modo === 'empresa') !== !!dados.empresa) return undefined
   const categorias = await db.categorias.where({ modo: 'pessoal' }).toArray()
-  const categoriaId = (categorias.find((c) => c.nome === 'Outros') ?? categorias[0])?.id ?? 0
+  // No cartão da empresa a compra fica com a categoria da empresa e não aparece no Pessoal.
+  const categoriaId = dados.empresa?.categoriaId ?? (categorias.find((c) => c.nome === 'Outros') ?? categorias[0])?.id ?? 0
   const gasto = {
+    ...(dados.empresa ? { empresa: 1 as const } : {}),
     valor: dados.valor,
-    descricao: `${dados.descricao} (empresa)`,
+    descricao: dados.empresa ? dados.descricao : `${dados.descricao} (empresa)`,
     forma: 'credito' as const,
     categoriaId,
     data: dados.data,
@@ -53,13 +66,13 @@ export async function salvarGastoEmpresa(registro: GastoEmpresa, origem: OrigemP
     // Edição: desfaz a compra no cartão pessoal antiga e cria de novo se ainda for no cartão.
     await removerGastoPessoal(registro.gastoPessoalId)
     let gastoPessoalId: number | undefined
-    if (origem === 'cartao-pessoal' && cartaoId) {
-      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: registro.descricao, valor: registro.valor, data: registro.data, cartaoId })
+    if (usaCartao(origem) && cartaoId) {
+      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: registro.descricao, valor: registro.valor, data: registro.data, cartaoId, empresa: origem === 'cartao-empresa' ? { categoriaId: registro.categoriaId } : undefined })
     }
     await db.gastosEmpresa.put({
       ...registro,
       origem,
-      cartaoId: origem === 'cartao-pessoal' ? cartaoId : undefined,
+      cartaoId: usaCartao(origem) ? cartaoId : undefined,
       gastoPessoalId,
       pagoPorMim: pagoPorMim(origem),
     })
@@ -83,8 +96,8 @@ export async function salvarGastoEmpresaParcelado(base: GastoEmpresa, origem: Or
   const grupo = `p${Date.now()}`
   await db.transaction('rw', [db.gastosEmpresa, ...tabelasLigacao()], async () => {
     let gastoPessoalId: number | undefined
-    if (origem === 'cartao-pessoal' && cartaoId) {
-      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: base.descricao, valor: base.valor, data: base.data, cartaoId, parcelas: totalParcelas })
+    if (usaCartao(origem) && cartaoId) {
+      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: base.descricao, valor: base.valor, data: base.data, cartaoId, parcelas: totalParcelas, empresa: origem === 'cartao-empresa' ? { categoriaId: base.categoriaId } : undefined })
     }
     const valores = dividirParcelas(base.valor, totalParcelas)
     await db.gastosEmpresa.bulkAdd(valores.map((valor, i) => ({
@@ -93,7 +106,7 @@ export async function salvarGastoEmpresaParcelado(base: GastoEmpresa, origem: Or
       valor,
       data: somarMesesDia(base.data, i),
       origem,
-      cartaoId: origem === 'cartao-pessoal' ? cartaoId : undefined,
+      cartaoId: usaCartao(origem) ? cartaoId : undefined,
       gastoPessoalId,
       pagoPorMim: pagoPorMim(origem),
       parcela: i + 1,
@@ -267,8 +280,9 @@ export async function registrarPagamentoCobranca(
 ) {
   await db.transaction('rw', [db.pagamentosCobranca, db.cobrancas, ...tabelasLigacao()], async () => {
     let gastoPessoalId: number | undefined
-    if (dados.origem === 'cartao-pessoal' && dados.cartaoId) {
-      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: nomePlataforma, valor: dados.valor, data: dados.pagoEm, cartaoId: dados.cartaoId })
+    if (usaCartao(dados.origem) && dados.cartaoId) {
+      const categoriaId = dados.origem === 'cartao-empresa' ? await categoriaEmpresaPadrao() : 0
+      gastoPessoalId = await lancarNoCartaoPessoal({ descricao: nomePlataforma, valor: dados.valor, data: dados.pagoEm, cartaoId: dados.cartaoId, empresa: dados.origem === 'cartao-empresa' ? { categoriaId } : undefined })
     }
     await db.pagamentosCobranca.add({
       cobrancaId: c.id,
@@ -277,7 +291,7 @@ export async function registrarPagamentoCobranca(
       pagoEm: dados.pagoEm,
       comprovante: dados.comprovante,
       origem: dados.origem,
-      cartaoId: dados.origem === 'cartao-pessoal' ? dados.cartaoId : undefined,
+      cartaoId: usaCartao(dados.origem) ? dados.cartaoId : undefined,
       gastoPessoalId,
       pagoPorMim: pagoPorMim(dados.origem),
     })

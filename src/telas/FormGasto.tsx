@@ -17,7 +17,7 @@ export const FORMAS: Array<{ valor: FormaPagamento; rotulo: string }> = [
 export const NOME_FORMA: Record<FormaPagamento, string> = { debito: 'Débito', pix: 'Pix', dinheiro: 'Dinheiro', credito: 'Crédito' }
 
 export function FormGasto({ gasto, aoFechar }: { gasto?: Gasto; aoFechar: () => void }) {
-  const cartoes = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).toArray(), [], [])
+  const cartoes = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).filter((c) => c.modo !== 'empresa').toArray(), [], [])
   const [textoValor, setTextoValor] = useState(valorParaTexto(gasto?.valor))
   const [descricao, setDescricao] = useState(gasto?.descricao ?? '')
   const [forma, setForma] = useState<FormaPagamento>(gasto?.forma ?? 'debito')

@@ -31,12 +31,14 @@ export function SeletorOrigem({ origem, aoMudar, cartaoId, aoMudarCartao }: {
   cartaoId?: number
   aoMudarCartao: (id: number) => void
 }) {
-  const cartoes = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).toArray(), [], [])
+  const todos = useLiveQuery(() => db.cartoes.where({ ativo: 1 }).toArray(), [], [])
   const atual = ORIGENS.find((o) => o.valor === origem)!
+  // Cartões do tipo da origem: pessoais para "Meu cartão", corporativos para "Cartão da empresa".
+  const cartoes = todos.filter((c) => (origem === 'cartao-empresa' ? c.modo === 'empresa' : c.modo !== 'empresa'))
   // Sem cartão escolhido, usa o primeiro ativo.
   const cartaoValido = cartoes.find((c) => c.id === cartaoId)?.id ?? cartoes[0]?.id
   useEffect(() => {
-    if (origem === 'cartao-pessoal' && cartaoValido && cartaoValido !== cartaoId) aoMudarCartao(cartaoValido)
+    if ((origem === 'cartao-pessoal' || origem === 'cartao-empresa') && cartaoValido && cartaoValido !== cartaoId) aoMudarCartao(cartaoValido)
   }, [origem, cartaoValido, cartaoId, aoMudarCartao])
   return (
     <>
@@ -56,6 +58,13 @@ export function SeletorOrigem({ origem, aoMudar, cartaoId, aoMudarCartao }: {
             <Opcoes rotulo="Cartão" opcoes={cartoes.map((c) => ({ valor: c.id!, rotulo: c.nome }))} valor={cartaoValido ?? 0} aoMudar={aoMudarCartao} />
           </Campo>
         ) : <p className="aviso aviso-erro">Cadastre um cartão no Pessoal primeiro.</p>
+      )}
+      {origem === 'cartao-empresa' && (
+        cartoes.length ? (
+          <Campo rotulo="Qual cartão da empresa" dica="Entra na fatura desse cartão (parcelada, se você escolher parcelas).">
+            <Opcoes rotulo="Cartão da empresa" opcoes={cartoes.map((c) => ({ valor: c.id!, rotulo: c.nome }))} valor={cartaoValido ?? 0} aoMudar={aoMudarCartao} />
+          </Campo>
+        ) : <p className="texto-suave">Dica: cadastre o cartão da empresa em Saídas → Cartões da empresa para acompanhar a fatura.</p>
       )}
     </>
   )
@@ -385,7 +394,7 @@ export function FormGastoEmpresa({ gasto, aoFechar }: { gasto?: GastoEmpresa; ao
           )}
         </div>
       )}
-      {previa && <p className="texto-suave">{previa}. Cada parcela aparece em “A pagar” no mês dela{origem === 'cartao-pessoal' ? ' e na fatura do cartão' : ''}.</p>}
+      {previa && <p className="texto-suave">{previa}. Cada parcela aparece em “A pagar” no mês dela{origem === 'cartao-pessoal' || (origem === 'cartao-empresa' && cartaoId) ? ' e na fatura do cartão' : ''}.</p>}
       {grupo ? (
         <p className="texto-suave">{ORIGENS.find((o) => o.valor === origem)?.icone} {ORIGENS.find((o) => o.valor === origem)?.rotulo}</p>
       ) : (

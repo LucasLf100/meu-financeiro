@@ -9,7 +9,9 @@ import { BarraProgresso, SeletorMes } from '../componentes/ui'
 
 /** Parcelas já comprometidas nos próximos meses: cartão (faturas não pagas) + contas com número de parcelas. */
 async function comprometidoNosProximos(meses: number) {
-  const [parcelas, pagamentos, contas] = await Promise.all([db.parcelas.toArray(), db.pagamentosFatura.toArray(), db.contas.toArray()])
+  const [todas, pagamentos, contas, cartoes] = await Promise.all([db.parcelas.toArray(), db.pagamentosFatura.toArray(), db.contas.toArray(), db.cartoes.toArray()])
+  const pessoais = new Set(cartoes.filter((c) => c.modo !== 'empresa').map((c) => c.id))
+  const parcelas = todas.filter((p) => pessoais.has(p.cartaoId))
   const pagas = new Set(pagamentos.map((p) => `${p.cartaoId}|${p.fatura}`))
   return Array.from({ length: meses }, (_, i) => {
     const m = somarMeses(mesAtual(), i + 1)

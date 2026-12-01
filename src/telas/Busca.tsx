@@ -49,7 +49,7 @@ export function Busca({ aoVoltar }: { aoVoltar: () => void }) {
     const casaValor = (centavos: number) => /\d/.test(termoValor) && textoDoValor(centavos).includes(termoValor)
 
     const [gastos, contas, recebimentos, entradas, plataformas, produtos, gastosEmpresa, retiradas, categorias] = await Promise.all([
-      db.gastos.toArray(),
+      db.gastos.filter((g) => !g.empresa).toArray(),
       db.contas.toArray(),
       db.recebimentos.toArray(),
       db.entradas.toArray(),

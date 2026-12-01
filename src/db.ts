@@ -40,6 +40,7 @@ export interface Gasto {
   cartaoId?: number
   parcelas?: number
   criadoEm: string
+  empresa?: 1 // compra da empresa no cartão corporativo (não aparece no Pessoal)
 }
 
 export interface ContaFixa {
@@ -91,6 +92,7 @@ export interface Cartao {
   diaVencimento: number
   cor: string
   ativo: 0 | 1
+  modo?: 'empresa' // vazio = cartão pessoal; 'empresa' = cartão corporativo
 }
 
 export interface Parcela {

@@ -16,7 +16,7 @@ export function Gastos() {
   const dados = useLiveQuery(
     async () => {
       const [gastos, categorias] = await Promise.all([
-        db.gastos.where('data').between(`${mes}-01`, `${mes}-31`, true, true).toArray(),
+        db.gastos.where('data').between(`${mes}-01`, `${mes}-31`, true, true).filter((g) => !g.empresa).toArray(),
         db.categorias.toArray(),
       ])
       return { gastos, categorias }

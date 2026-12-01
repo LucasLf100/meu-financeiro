@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Cartao } from '../db'
+import { db, type Cartao, type Modo } from '../db'
 import { formatarReais, lerValor } from '../dinheiro'
 import { formatarDia, formatarDiaCurto, nomeMes } from '../datas'
-import { contasDoCartao, datasDaFatura, desfazerPagamentoFatura, faturaAberta, limiteUsado, listarFaturas, mudarDinheiroDaFatura, pagarFatura, recalcularFaturasDoCartao, statusFatura, type StatusFatura } from '../regras/cartoes'
+import { doModo, contasDoCartao, datasDaFatura, desfazerPagamentoFatura, faturaAberta, limiteUsado, listarFaturas, mudarDinheiroDaFatura, pagarFatura, recalcularFaturasDoCartao, statusFatura, type StatusFatura } from '../regras/cartoes'
 import { BarraProgresso, Campo, Etiqueta, Folha, SeletorMes, Vazio, valorParaTexto, mascararValor } from '../componentes/ui'
 import { CORES } from '../componentes/SeletorCategoria'
 import { PagoCom } from './Contas'
 
-export function Cartoes() {
-  const dados = useLiveQuery(async () => ({ cartoes: await db.cartoes.where({ ativo: 1 }).toArray(), faturas: await listarFaturas() }))
+export function Cartoes({ modo = 'pessoal' }: { modo?: Modo }) {
+  const dados = useLiveQuery(async () => ({
+    cartoes: await db.cartoes.where({ ativo: 1 }).filter((c) => doModo(c, modo)).toArray(),
+    faturas: await listarFaturas(modo),
+  }), [modo])
   const [aberto, setAberto] = useState<Cartao | null>(null)
   const [novo, setNovo] = useState(false)
 
@@ -18,7 +21,9 @@ export function Cartoes() {
 
   return (
     <div className="tela">
-      {cartoes.length === 0 && <Vazio icone="💳" titulo="Nenhum cartão" texto="Cadastre seus cartões para lançar compras no crédito e acompanhar as faturas." />}
+      {cartoes.length === 0 && (modo === 'empresa'
+        ? <Vazio icone="💼" titulo="Nenhum cartão da empresa" texto="Cadastre o cartão corporativo para lançar gastos no crédito, em parcelas, e acompanhar a fatura." />
+        : <Vazio icone="💳" titulo="Nenhum cartão" texto="Cadastre seus cartões para lançar compras no crédito e acompanhar as faturas." />)}
 
       {cartoes.map((cartao) => {
         const ref = faturaAberta(cartao)
@@ -39,10 +44,10 @@ export function Cartoes() {
         )
       })}
 
-      <button className="botao" onClick={() => setNovo(true)}>+ Novo cartão</button>
+      <button className="botao" onClick={() => setNovo(true)}>{modo === 'empresa' ? '+ Cartão da empresa' : '+ Novo cartão'}</button>
 
       {aberto && <DetalheCartao cartao={aberto} aoFechar={() => setAberto(null)} />}
-      {novo && <FormCartao aoFechar={() => setNovo(false)} />}
+      {novo && <FormCartao modo={modo} aoFechar={() => setNovo(false)} />}
     </div>
   )
 }
@@ -118,13 +123,13 @@ export function DetalheCartao({ cartao: inicial, aoFechar, faturaInicial }: { ca
         <>
           <p className="linha-info">Paga em {formatarDia(pagamento.pagoEm)}: <strong>{formatarReais(pagamento.valor)}</strong></p>
           {contas.length > 0 && <p className="texto-suave">As {contas.length} contas fixas deste cartão foram marcadas como pagas junto.</p>}
-          <PagoCom comReserva={!!pagamento.comReserva} aoMudar={(v) => mudarDinheiroDaFatura(cartao.id!, fatura, v)} />
+          {cartao.modo !== 'empresa' && <PagoCom comReserva={!!pagamento.comReserva} aoMudar={(v) => mudarDinheiroDaFatura(cartao.id!, fatura, v)} />}
           <button className="botao" onClick={() => desfazerPagamentoFatura(cartao.id!, fatura)}>Desfazer pagamento</button>
         </>
       ) : (
         total > 0 && (
           <>
-            <PagoCom comReserva={comReserva} aoMudar={setComReserva} />
+            {cartao.modo !== 'empresa' && <PagoCom comReserva={comReserva} aoMudar={setComReserva} />}
             <button className="botao botao-principal" onClick={pagar}>Pagar fatura ({formatarReais(total)})</button>
             {contas.length > 0 && <small className="texto-suave">As contas fixas deste cartão ficam pagas junto.</small>}
           </>
@@ -187,7 +192,7 @@ export function DetalheCartao({ cartao: inicial, aoFechar, faturaInicial }: { ca
   )
 }
 
-function FormCartao({ cartao, aoFechar, aoRemover }: { cartao?: Cartao; aoFechar: () => void; aoRemover?: () => void }) {
+function FormCartao({ cartao, aoFechar, aoRemover, modo }: { cartao?: Cartao; aoFechar: () => void; aoRemover?: () => void; modo?: Modo }) {
   const [nome, setNome] = useState(cartao?.nome ?? '')
   const [textoLimite, setTextoLimite] = useState(valorParaTexto(cartao?.limite))
   const [fechamento, setFechamento] = useState(cartao?.diaFechamento ?? 1)
@@ -201,7 +206,7 @@ function FormCartao({ cartao, aoFechar, aoRemover }: { cartao?: Cartao; aoFechar
     if (!nome.trim()) return setErro('Dê um nome para o cartão.')
     if (limite === null || limite < 0) return setErro('Informe o limite.')
     if (fechamento < 1 || fechamento > 31 || vencimento < 1 || vencimento > 31) return setErro('Os dias vão de 1 a 31.')
-    const registro: Cartao = { ...(cartao ?? {}), nome: nome.trim(), limite, diaFechamento: fechamento, diaVencimento: vencimento, cor, ativo: 1 }
+    const registro: Cartao = { ...(cartao ?? (modo === 'empresa' ? { modo: 'empresa' as const } : {})), nome: nome.trim(), limite, diaFechamento: fechamento, diaVencimento: vencimento, cor, ativo: 1 }
     const mudouDias = !!cartao && (cartao.diaFechamento !== fechamento || cartao.diaVencimento !== vencimento)
     await db.transaction('rw', [db.cartoes, db.parcelas, db.gastos, db.pagamentosFatura], async () => {
       const id = (await db.cartoes.put(registro)) as number
@@ -220,7 +225,7 @@ function FormCartao({ cartao, aoFechar, aoRemover }: { cartao?: Cartao; aoFechar
   }
 
   return (
-    <Folha titulo={cartao ? 'Editar cartão' : 'Novo cartão'} aoFechar={aoFechar}>
+    <Folha titulo={cartao ? 'Editar cartão' : modo === 'empresa' ? 'Novo cartão da empresa' : 'Novo cartão'} aoFechar={aoFechar}>
       <Campo rotulo="Nome">
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Nubank" maxLength={30} autoFocus={!cartao} />
       </Campo>

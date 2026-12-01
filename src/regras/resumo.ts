@@ -53,7 +53,7 @@ export interface ResumoPessoal {
 
 export async function resumoPessoal(): Promise<ResumoPessoal> {
   const mes = mesAtual()
-  const [contasMes, contasAtrasadas, faturas, cartoes, pagamentosFatura, reembolsos, retiradas, gastos, recebimentos, contas, empresa] = await Promise.all([
+  const [contasMes, contasAtrasadas, faturas, cartoesTodos, pagamentosFaturaTodos, reembolsos, retiradas, gastosTodos, recebimentos, contas, empresa] = await Promise.all([
     ocorrenciasDoMes(mes),
     atrasadasAnteriores(mes),
     listarFaturas(),
@@ -66,6 +66,12 @@ export async function resumoPessoal(): Promise<ResumoPessoal> {
     db.contas.toArray(),
     empresaNoBolso(mesAtual()),
   ])
+
+  // Só o Pessoal: cartões corporativos e compras da empresa ficam de fora.
+  const cartoes = cartoesTodos.filter((c) => c.modo !== 'empresa')
+  const pessoais = new Set(cartoes.map((c) => c.id))
+  const pagamentosFatura = pagamentosFaturaTodos.filter((p) => pessoais.has(p.cartaoId))
+  const gastos = gastosTodos.filter((g) => !g.empresa)
 
   const compromissos: Compromisso[] = []
   for (const o of [...contasAtrasadas, ...contasMes]) {

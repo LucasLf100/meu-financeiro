@@ -28,7 +28,7 @@ export const ESPECIAIS: Record<string, { nome: string; icone: string }> = {
 
 /** Tudo o que entrou e saiu num mês, sem contar nada duas vezes. */
 export async function calcularMes(mes: string): Promise<MesRelatorio> {
-  const [contas, gastosDoMes, cartoes, parcelasDoMes, pagamentosFatura, empresa, recebimentos, retiradas] = await Promise.all([
+  const [contas, gastosDoMesTodos, cartoesTodos, parcelasDoMesTodas, pagamentosFaturaTodos, empresa, recebimentos, retiradas] = await Promise.all([
     ocorrenciasDoMes(mes),
     db.gastos.where('data').between(`${mes}-01`, `${mes}-31`, true, true).toArray(),
     db.cartoes.toArray(),
@@ -38,6 +38,12 @@ export async function calcularMes(mes: string): Promise<MesRelatorio> {
     recebimentosDoMes(mes),
     db.retiradas.toArray(),
   ])
+  // Só o Pessoal: sem cartões corporativos nem compras da empresa.
+  const pessoais = new Set(cartoesTodos.filter((c) => c.modo !== 'empresa').map((c) => c.id))
+  const cartoes = cartoesTodos.filter((c) => pessoais.has(c.id))
+  const gastosDoMes = gastosDoMesTodos.filter((g) => !g.empresa)
+  const parcelasDoMes = parcelasDoMesTodas.filter((p) => pessoais.has(p.cartaoId))
+  const pagamentosFatura = pagamentosFaturaTodos.filter((p) => pessoais.has(p.cartaoId))
   const gastosDasParcelas = await db.gastos.bulkGet([...new Set(parcelasDoMes.map((p) => p.gastoId))])
 
   const porCategoria = new Map<number | string, number>()
