@@ -4,7 +4,7 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { Abertura } from './componentes/Selo'
 import { prepararDadosIniciais } from './dadosIniciais'
-import { pedirArmazenamentoPersistente } from './backup'
+import { pedirArmazenamentoPersistente, vigiarMudancas } from './backup'
 import { aplicarTema } from './tema'
 import { atualizarCotacao } from './regras/cotacao'
 import './estilos.css'
@@ -12,6 +12,7 @@ import './estilos.css'
 // Já marca o modo salvo antes de desenhar, para as cores certas aparecerem de primeira.
 document.documentElement.dataset.modo = localStorage.getItem('mf-modo') === 'empresa' ? 'empresa' : 'pessoal'
 aplicarTema()
+vigiarMudancas()
 
 // Deixa o app pronto para funcionar offline e se atualizar sozinho.
 registerSW({ immediate: true })

@@ -624,3 +624,8 @@ button.item:active { background: var(--superficie-2); }
 .valor-grande .olho-valor svg { width: 20px; height: 20px; }
 .escolha-novo button:nth-child(3) { grid-column: span 2; flex-direction: row; justify-content: center; padding: 14px 10px; }
 .escolha-novo button:nth-child(3) span:first-child { font-size: 1.3rem; }
+
+/* Aviso de backup no Início */
+.aviso-backup { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.aviso-backup .linha-campos .botao { flex: 1; }
+.aviso-backup .botao-link { align-self: flex-start; }

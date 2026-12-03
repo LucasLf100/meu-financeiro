@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, lerConfig, salvarConfig } from '../db'
-import { exportarBackup, lerBackup, restaurarBackup, contarRegistros, type ArquivoBackup } from '../backup'
+import { compartilharBackup, exportarBackup, lerBackup, podeCompartilharArquivo, restaurarBackup, contarRegistros, type ArquivoBackup } from '../backup'
 import { CHAVE_MOSTRAR_AO_ABRIR, lerValor } from '../dinheiro'
 import { atualizarCotacao, lerInfoCotacao, type InfoCotacao } from '../regras/cotacao'
 import { Categorias } from './Categorias'
@@ -135,9 +135,19 @@ export function Ajustes({ aoVoltar }: { aoVoltar: () => void }) {
   async function exportar() {
     try {
       await exportarBackup()
-      setMensagem({ tipo: 'ok', texto: 'Backup salvo. Guarde o arquivo num lugar seguro (Google Drive, e-mail…).' })
+      setMensagem({ tipo: 'ok', texto: 'Backup salvo na pasta Downloads do celular.' })
     } catch {
       setMensagem({ tipo: 'erro', texto: 'Não foi possível gerar o backup.' })
+    }
+  }
+
+  async function enviar() {
+    try {
+      const r = await compartilharBackup()
+      if (r === 'ok') setMensagem({ tipo: 'ok', texto: 'Backup enviado.' })
+      if (r === 'sem-suporte') setMensagem({ tipo: 'ok', texto: 'Este aparelho não compartilha arquivos: o backup foi salvo na pasta Downloads.' })
+    } catch {
+      setMensagem({ tipo: 'erro', texto: 'Não foi possível enviar o backup.' })
     }
   }
 
@@ -198,10 +208,13 @@ export function Ajustes({ aoVoltar }: { aoVoltar: () => void }) {
           <section className="bloco">
             <h2>Backup</h2>
             <p className="texto-suave">
-              Seus dados ficam só neste aparelho. Se o navegador for limpo, eles se perdem. Faça backup pelo menos uma vez por mês.
+              Seus dados ficam só neste aparelho. Se o navegador for limpo, eles se perdem. O app lembra no Início quando houver mudanças sem backup.
             </p>
             <p className="linha-info">Último backup: <strong>{formatarData(ultimoBackup)}</strong></p>
-            <button className="botao botao-principal" onClick={exportar}>Salvar backup</button>
+            <div className="linha-campos">
+              <button className="botao botao-principal" onClick={exportar}>Salvar no celular</button>
+              {podeCompartilharArquivo() && <button className="botao" onClick={enviar}>Enviar (Drive, WhatsApp…)</button>}
+            </div>
             <button className="botao" onClick={() => { setModoArquivo('adicionar'); entradaArquivo.current?.click() }}>Adicionar de um arquivo</button>
             <button className="botao" onClick={() => { setModoArquivo('substituir'); entradaArquivo.current?.click() }}>Restaurar de um arquivo</button>
             <input ref={entradaArquivo} type="file" accept="application/json,.json" hidden onChange={escolherArquivo} />

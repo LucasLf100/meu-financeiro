@@ -10,21 +10,84 @@ export interface ArquivoBackup {
   dados: Record<string, unknown[]>
 }
 
-export async function exportarBackup(): Promise<void> {
+/* ---------- Mudanças desde o último backup ---------- */
+
+const CHAVE_MUDANCA = 'mf-ultima-mudanca'
+const CHAVE_LEMBRETE = 'mf-lembrete-backup'
+
+/** Marca que algum dado mudou (para o lembrete de backup). Chamado pelos ganchos do banco. */
+export function marcarMudanca() {
+  try {
+    localStorage.setItem(CHAVE_MUDANCA, new Date().toISOString())
+  } catch {
+    /* sem localStorage: o lembrete só não aparece */
+  }
+}
+
+/** Liga os ganchos: qualquer gravação nas tabelas de dados (não nas configurações) conta como mudança. */
+export function vigiarMudancas() {
+  for (const nome of TABELAS) {
+    if (nome === 'config') continue
+    const tabela = db.table(nome)
+    tabela.hook('creating', marcarMudanca)
+    tabela.hook('updating', marcarMudanca)
+    tabela.hook('deleting', marcarMudanca)
+  }
+}
+
+async function montarBackup() {
   const dados: Record<string, unknown[]> = {}
   for (const nome of TABELAS) dados[nome] = await db.table(nome).toArray()
   const agora = new Date()
   const arquivo: ArquivoBackup = { app: ASSINATURA, versao: VERSAO, exportadoEm: agora.toISOString(), dados }
-  const blob = new Blob([JSON.stringify(arquivo, null, 2)], { type: 'application/json' })
+  const nome = `meu-financeiro-backup-${agora.toISOString().slice(0, 10)}.json`
+  return { agora, nome, conteudo: JSON.stringify(arquivo, null, 2) }
+}
+
+/** Salva o arquivo no celular (pasta Downloads). */
+export async function exportarBackup(): Promise<void> {
+  const { agora, nome, conteudo } = await montarBackup()
+  const blob = new Blob([conteudo], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `meu-financeiro-backup-${agora.toISOString().slice(0, 10)}.json`
+  a.download = nome
   document.body.appendChild(a)
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
   await salvarConfig('ultimoBackup', agora.toISOString())
+}
+
+/** O celular sabe compartilhar arquivos (Drive, WhatsApp, e-mail…)? */
+export function podeCompartilharArquivo(): boolean {
+  try {
+    const teste = new File(['{}'], 'teste.json', { type: 'application/json' })
+    return typeof navigator.share === 'function' && !!navigator.canShare?.({ files: [teste] })
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Abre o menu de compartilhar do celular com o arquivo de backup.
+ * Devolve 'ok', 'cancelado' (a pessoa fechou o menu) ou 'sem-suporte' (aí salva no celular).
+ */
+export async function compartilharBackup(): Promise<'ok' | 'cancelado' | 'sem-suporte'> {
+  if (!podeCompartilharArquivo()) {
+    await exportarBackup()
+    return 'sem-suporte'
+  }
+  const { agora, nome, conteudo } = await montarBackup()
+  const arquivo = new File([conteudo], nome, { type: 'application/json' })
+  try {
+    await navigator.share({ files: [arquivo], title: 'Backup do Meu Financeiro' })
+  } catch (erro) {
+    if ((erro as Error).name === 'AbortError') return 'cancelado'
+    throw erro
+  }
+  await salvarConfig('ultimoBackup', agora.toISOString())
+  return 'ok'
 }
 
 /** Lê e valida o arquivo, sem gravar nada ainda. */
@@ -62,19 +125,53 @@ export async function restaurarBackup(backup: ArquivoBackup): Promise<void> {
     }
   })
   await salvarConfig('ultimoBackup', backup.exportadoEm)
+  // Os dados agora são iguais ao backup: nada pendente.
+  try {
+    localStorage.removeItem(CHAVE_MUDANCA)
+  } catch {
+    /* ignora */
+  }
 }
 
-/** true se já existe algum dado lançado e faz mais de 30 dias do último backup (ou nunca houve). */
-export async function precisaDeBackup(): Promise<boolean> {
+/** Quantos lançamentos o app tem (sem contar categorias e configurações). */
+export async function totalDeDados(): Promise<number> {
+  const contagens = await Promise.all(
+    TABELAS.filter((n) => n !== 'config' && n !== 'categorias').map((n) => db.table(n).count()),
+  )
+  return contagens.reduce((s, n) => s + n, 0)
+}
+
+export type SituacaoBackup = 'vazio' | 'lembrar' | 'ok'
+
+/**
+ * vazio: o app não tem nada (instalação nova ou dados apagados pelo navegador) → oferecer restaurar.
+ * lembrar: mudou algo desde o último backup e o lembrete ainda não foi dispensado hoje.
+ */
+export async function situacaoBackup(): Promise<SituacaoBackup> {
+  if ((await totalDeDados()) === 0) return 'vazio'
   const ultimo = await lerConfig<string | null>('ultimoBackup', null)
-  const total =
-    (await db.gastos.count()) + (await db.contas.count()) + (await db.cartoes.count()) +
-    (await db.plataformas.count()) + (await db.gastosEmpresa.count())
-  if (total === 0) return false
-  // Sem backup ainda: conta 30 dias a partir da instalação do app.
-  const referencia = ultimo ?? (await lerConfig<string | null>('dadosIniciais', null))
-  if (!referencia) return true
-  return (Date.now() - new Date(referencia).getTime()) / 86_400_000 > 30
+  let mudanca: string | null = null
+  let dispensadoEm: string | null = null
+  try {
+    mudanca = localStorage.getItem(CHAVE_MUDANCA)
+    dispensadoEm = localStorage.getItem(CHAVE_LEMBRETE)
+  } catch {
+    return 'ok'
+  }
+  const hoje = new Date().toISOString().slice(0, 10)
+  if (dispensadoEm === hoje) return 'ok'
+  // Nunca fez backup: lembra (já tem dados). Fez: só lembra se mudou algo depois.
+  if (!ultimo) return 'lembrar'
+  return mudanca && mudanca > ultimo ? 'lembrar' : 'ok'
+}
+
+/** "Agora não": o lembrete volta amanhã (se ainda houver mudança sem backup). */
+export function dispensarLembreteHoje() {
+  try {
+    localStorage.setItem(CHAVE_LEMBRETE, new Date().toISOString().slice(0, 10))
+  } catch {
+    /* ignora */
+  }
 }
 
 /** Pede ao navegador para não apagar os dados quando faltar espaço. */
